@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#fffdf5" />
+    <meta
+      name="description"
+      content="사진 한 장, 문장 한 줄로 나만의 SNS 밈을 만들고 편집하는 MEME LAB AI 스튜디오."
+    />
+    <title>MEME LAB AI · 밈 제작 스튜디오</title>
+    <link rel="icon" href="./assets/ui/logo.svg" type="image/svg+xml" />
+    <link
+      rel="preload"
+      href="./assets/fonts/BlackHanSans-Regular.ttf"
+      as="font"
+      type="font/ttf"
+      crossorigin
+    />
+    <link rel="stylesheet" href="./css/style.css" />
+    <link rel="stylesheet" href="./css/editor.css" />
+  </head>
+  <body>
+    <a class="skip" href="#main">본문으로 건너뛰기</a>
+    <header class="site-header">
+      <div class="nav-wrap">
+        <a class="brand" href="#home" aria-label="MEME LAB AI 홈"
+          ><img src="./assets/ui/logo.svg" alt="" /><span>MEME LAB</span><b>AI</b></a
+        >
+        <nav aria-label="주요 메뉴" id="nav">
+          <a data-nav="home" href="#home" class="active">AI 밈 만들기</a
+          ><a data-nav="editor" href="#editor">직접 만들기</a
+          ><a data-nav="templates" href="#templates">밈 템플릿</a
+          ><a data-nav="works" href="#works">내 작업</a>
+        </nav>
+        <button id="help" class="btn help-btn" type="button">
+          <i data-icon="book"></i><span>사용 방법</span>
+        </button>
+      </div>
+    </header>
+    <main id="main">
+      <div id="home" class="view page-wrap">
+        <section class="hero" aria-labelledby="hero-title">
+          <div class="hero-text">
+            <div class="eyebrow"><i data-icon="spark"></i> SNS 밈 제작 스튜디오</div>
+            <h1 id="hero-title">일상을 밈으로,<br /><span class="highlight">순간을 짤로.</span></h1>
+            <p>사진 한 장, 문장 한 줄. AI가 밈으로 만들어드립니다.</p>
+          </div>
+          <div
+            class="hero-art"
+            role="img"
+            aria-label="커피를 든 개구리와 노트북 앞 고양이의 밈 포스터 콜라주"
+          >
+            <div class="dot-patch"></div>
+            <div class="poster frog">
+              <div class="poster-image"><img src="./assets/characters/original-02.svg" alt="" /></div>
+              <strong>일단 커피부터</strong>
+            </div>
+            <div class="poster cat">
+              <span class="tape"></span>
+              <div class="poster-image"><img src="./assets/characters/original-01.svg" alt="" /></div>
+              <strong>퇴근 1분 전 내 표정</strong>
+            </div>
+            <svg class="burst" viewBox="0 0 131 91" aria-hidden="true">
+              <path
+                d="m4 45 19-10-7-19 24 6 6-17 17 13L79 4l7 18 25-8-5 19 21 5-17 15 12 13-25 1-3 19-19-10-13 12-8-15-24 9 1-17-24 1 12-13z"
+                fill="#ffdc41"
+                stroke="#181818"
+                stroke-width="3"
+              />
+              <text
+                x="65"
+                y="58"
+                text-anchor="middle"
+                font-family="Poster,sans-serif"
+                font-size="32"
+                fill="#181818"
+              >
+                ㅋㅋㅋ
+              </text>
+            </svg>
+            <svg class="squiggle" viewBox="0 0 112 56" aria-hidden="true">
+              <path
+                fill="none"
+                stroke="#181818"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="3"
+                d="M3 47c20 5 35-3 38-18 3-17-16-22-19-6-3 18 35 27 72-10m-17 2 19-5-3 19"
+              />
+            </svg>
+            <span class="sparkle sp-one">✦</span><span class="sparkle sp-two">✧</span>
+          </div>
+        </section>
+        <section class="studio panel" id="studio" aria-labelledby="studio-title">
+          <header class="panel-head">
+            <div class="section-title">
+              <span class="icon-tile purple"><i data-icon="wand"></i></span>
+              <h2 id="studio-title">AI 밈 만들기</h2>
+            </div>
+            <span class="mode-label" id="mode-label">연결 확인 중</span>
+          </header>
+          <form id="create-form">
+            <div class="form-grid">
+              <div class="upload-col">
+                <label class="field-label" for="photo">사진 업로드 <small>선택</small></label>
+                <div id="dropzone" class="dropzone">
+                  <input type="file" id="photo" accept="image/png,image/jpeg" multiple />
+                  <div id="upload-face">
+                    <img src="./assets/ui/upload.svg" width="82" height="64" alt="" /><b
+                      >클릭 또는 드래그해서 업로드</b
+                    ><small>PNG, JPG · 장당 최대 12MB</small>
+                  </div>
+                </div>
+                <div id="photos" class="photo-list"></div>
+              </div>
+              <div class="prompt-col">
+                <label class="field-label" for="prompt">상황 또는 문구</label>
+                <div class="textarea-wrap">
+                  <textarea
+                    maxlength="1000"
+                    id="prompt"
+                    placeholder="예) 교수님이 간단한 과제라고 했을 때"
+                  ></textarea
+                  ><span id="count">0 / 1,000</span>
+                </div>
+                <div class="style-line"><span class="field-label" id="humor-label">유머 스타일</span></div>
+                <div class="chips" id="humor" role="group" aria-labelledby="humor-label"></div>
+              </div>
+            </div>
+            <div id="advanced" hidden class="advanced">
+              <label>대상 카테고리<select id="category"></select></label>
+              <label
+                >유머 강도<select id="intensity">
+                  <option value="1">1 · 순한 맛</option>
+                  <option value="2" selected>2 · 일반</option>
+                  <option value="3">3 · 매운맛</option>
+                  <option value="4">4 · 킹받는 맛</option>
+                  <option value="5">5 · 광기</option>
+                </select></label
+              >
+              <label
+                >화면 비율<select id="ratio">
+                  <option>1:1</option>
+                  <option>4:5</option>
+                  <option>9:16</option>
+                  <option>16:9</option>
+                </select></label
+              >
+              <label
+                >추천 방식<select id="source">
+                  <option value="auto">AI 우선 사용</option>
+                  <option value="rules">기기 내 규칙 추천</option>
+                </select></label
+              >
+            </div>
+            <div class="form-actions">
+              <button
+                type="button"
+                id="advanced-btn"
+                class="plain-btn"
+                aria-expanded="false"
+                aria-controls="advanced"
+              >
+                <i data-icon="sliders"></i> 고급 설정 <i data-icon="down"></i>
+              </button>
+              <div class="create-actions">
+                <button id="random" type="button" class="btn random"><i data-icon="dice"></i>랜덤 밈</button
+                ><button id="generate" class="btn primary" type="submit">
+                  <i data-icon="wand"></i><span>밈 시안 생성하기</span></button
+                ><button hidden class="btn" id="cancel-generate" type="button">생성 취소</button>
+              </div>
+            </div>
+            <p id="form-msg" class="form-msg" aria-live="polite" hidden></p>
+          </form>
+        </section>
+        <section id="results" class="results section-block" hidden aria-live="polite"></section>
+        <section class="section-block picks" aria-labelledby="picks-title">
+          <header class="section-head">
+            <div class="section-title">
+              <i class="accent-icon" data-icon="layers"></i>
+              <h2 id="picks-title">인기 밈 템플릿</h2>
+            </div>
+            <a class="text-link" href="#templates">전체 보기 <i data-icon="grid"></i></a>
+          </header>
+          <div id="picks" class="gallery"></div>
+        </section>
+      </div>
+      <div id="library-view" class="view page-wrap secondary" hidden></div>
+      <div id="editor-view" class="view" hidden></div>
+    </main>
+    <footer class="site-footer">
+      <div class="page-wrap">
+        <span>MEME LAB AI</span><button id="privacy" class="footer-link">개인정보 및 리소스 안내</button>
+      </div>
+    </footer>
+    <dialog id="modal">
+      <div class="dialog-head">
+        <h2 id="modal-title"></h2>
+        <button id="close-modal" class="square-btn" aria-label="닫기"><i data-icon="close"></i></button>
+      </div>
+      <div id="modal-body"></div>
+    </dialog>
+    <div id="snack" class="snack" role="status" aria-live="polite" hidden></div>
+    <script type="module" src="./js/app.js"></script>
+  </body>
+</html>

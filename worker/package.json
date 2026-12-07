@@ -1,0 +1,15 @@
+{
+  "name": "meme-lab-ai-worker",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "node --test test/*.test.mjs && node test/runtime.mjs"
+  },
+  "devDependencies": {
+    "miniflare": "5.20261203.0-beta",
+    "wrangler": "4.171.1"
+  }
+}

@@ -1,0 +1,25 @@
+name = "meme-lab-ai"
+main = "src/index.js"
+compatibility_date = "2026-11-17"
+workers_dev = true
+
+[observability]
+enabled = false
+
+[vars]
+GEMINI_MODEL = "gemini-3.1-flash-lite"
+ALLOWED_ORIGINS = "http://localhost:4173,http://127.0.0.1:4173"
+# Enter a positive limit below your project's verified free RPD before enabling AI.
+GLOBAL_DAILY_LIMIT = "0"
+CLIENT_DAILY_LIMIT = "5"
+GLOBAL_MINUTE_LIMIT = "2"
+MIN_INTERVAL_SECONDS = "5"
+TURNSTILE_SITE_KEY = ""
+
+[[durable_objects.bindings]]
+name = "QUOTA"
+class_name = "Quota"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Quota"]

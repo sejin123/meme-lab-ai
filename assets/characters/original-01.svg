@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 360" width="480" height="360"><defs><pattern id="dots" patternUnits="userSpaceOnUse" width="7" height="7"><circle cx="2" cy="2" r="1.1" fill="#2a201d" opacity=".4"/></pattern><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(28)"><path d="M0 0v6" stroke="#30231d" stroke-width="1.3" opacity=".55"/></pattern></defs><g stroke="#211e1a" stroke-width="5.4" stroke-linejoin="round" stroke-linecap="round"><path fill="#27221c" stroke="none" opacity=".15" d="M39 311q120-24 287-15 111 5 118 15 1 12-133 16-165 9-245-3-42-6-27-13z"/>
+<!-- Ringed tail and haunch -->
+<path fill="#e98a3e" d="M174 274q-43-3-72 9-33 12-48-7-12-19 8-29 10-6 21-3-8-19-28-17-32 2-34 34-2 45 60 52l98-9z"/>
+<path fill="#493121" stroke="none" d="M44 230q12-7 25-2l12 15q-15-4-23 1zm-22 23 18 9 9 16-23-7zm15 42 21-9 15 5-18 15zm45 15 17-27 15-4-12 30z"/>
+<path fill="#dc7839" d="M172 187q-42 12-66 55-18 35-30 46-7 8 0 14 50 15 147-3l48-38-30-78z"/>
+<path fill="url(#hatch)" stroke="none" d="M151 217q-14 25-32 69l-28 12 23-46z"/>
+<path fill="#613d29" stroke="none" d="M140 208q6 11 3 26l-12-14zm-15 22q-1 15-10 25l-3-12zm-20 34-4 21 14-14z"/>
+<!-- Belly and ears -->
+<path fill="#f19a47" d="M143 175q12 44-11 89-13 21 4 30 36 19 96 5 42-13 56-56l-14-64z"/>
+<path fill="#ffe7b4" stroke="none" d="M170 183q17 23 28 25l-7 10 16-6-4 12 17-9q22 41 4 83-35 6-64-2-8-29 7-56 9-21 3-57z"/>
+<path fill="#ef9745" d="M106 132Q95 96 104 34q3-12 14-6l55 38q41-11 79-1l43-38q8-6 10 4 10 41 2 87 15 17 18 40l-10-3 9 14-15 2 7 9q-12 29-60 40-70 20-125-10-18-9-30-29l-12-8 10-3-11-14 10 1-6-16z"/>
+<path fill="#f3ab87" stroke-width="3" d="M113 44q2-6 7-1l33 28q-18 5-39 24-3-26-1-51zm154 27 28-27q5-7 5 16l-3 30z"/>
+<path fill="url(#hatch)" stroke="none" d="M115 47 140 71l-24 17zm164 20 16-17-1 33z"/>
+<!-- Irregular tabby markings -->
+<g fill="#6a3d27" stroke="none"><path d="m163 68 13 29-1-24 12 19-5-29zm32-5 15 37 4-36zm38 2-6 33 19-30zm57 26-14 11 26-2zm16 21-31 8 32 4zm-204 0 37 9-28-21zm-4 17 31 5-23 7zm5 22 31-4-19 12zm189-9-20 12 29-2z"/></g>
+<!-- Muzzle, eyes and expressive brow -->
+<path fill="#ffdf9c" stroke="none" d="M117 158q20-23 57-14l20 14q25-20 53-12 31 8 42 32-10 22-47 30-67 16-109-12z"/>
+<g fill="#ffedbd" stroke-width="4.4"><path d="M131 125q16-8 43 5l10 5q-11 23-35 12-13-5-18-22z"/><path d="M207 133q21-15 49-13-5 26-25 29-16 3-24-16z"/></g>
+<g fill="#282420" stroke="none"><path d="M163 126q8 2 13 6l-2 8q-6 9-10-1z"/><path d="m238 122 9-2q1 17-4 18-5 5-7-2z"/></g>
+<g fill="none" stroke-width="5.7"><path d="M128 119q29-4 58 15m20-3q27-18 53-16"/></g><g fill="none" stroke-width="2"><path d="m143 151 20 6m60-2 12-1m10-2 6-2m-71-39 7 4m18-5-7 6"/></g>
+<path fill="#ab6952" stroke-width="3.3" d="M181 150q9-3 21-1l-9 9z"/><path fill="none" stroke-width="3.8" d="m193 158-1 9m-17 4q12 1 17-4 7 7 19 4"/>
+<g fill="none" stroke-width="2.4"><path d="m140 160-49-9m50 15-58 1m65 6-49 10m149-25 74-14m-72 21 81-3m-80 10 57 7"/></g>
+<g fill="#513728" stroke="none"><circle cx="155" cy="163" r="1.8"/><circle cx="164" cy="168" r="2"/><circle cx="151" cy="171" r="1.5"/><circle cx="227" cy="163" r="2"/><circle cx="237" cy="168" r="1.8"/><circle cx="224" cy="171" r="1.4"/></g>
+<path fill="url(#dots)" stroke="none" d="M114 181q55 46 147 22-63 35-121 10z"/>
+<!-- Raised paws on keyboard -->
+<path fill="#f29445" d="M141 247q-11 10-6 27 6 16 32 18l78 2 9-16-61-12-16-26"/>
+<path fill="#ffcf81" d="M210 268q18 0 30 7 10 0 16 8 4 7-3 11l-17 2q-18 0-35-9"/>
+<g fill="none" stroke-width="2.6"><path d="m230 277 9 11m0-14q11 5 13 12m-103-25 5 7m2-13 6 8"/></g>
+<!-- Offset shell, hinge, rectangular keys and star decal -->
+<path fill="#c4d6ce" d="m186 291 84-30 146 13-50 40-145-8-32-7z"/><path fill="#789b95" stroke-width="3.4" d="m186 291 37 9 143 8 50-34-2 11-47 35-148-9-32-11z"/><path fill="#435654" stroke-width="3.2" d="m207 290 59-20 59 6-48 21z"/>
+<g fill="none" stroke="#abc4b8" stroke-width="2"><path d="m221 287 67 5m-55-11 68 5m-45-13-28 16m41-15-27 15m41-14-27 16m42-14-26 16"/></g>
+<path fill="#a0bab1" d="m268 278 32-102q2-7 11-6l130 9q8 1 5 9l-32 95q-1 6-10 6l-128-4q-10 0-8-7z"/>
+<path fill="#d5dfcd" stroke-width="2.5" d="m273 275 33-97q1-4 5-4l126 9-32 99z"/><path fill="url(#hatch)" stroke="none" d="m290 264 23-69 30-10-38 82z"/>
+<path fill="#fbba52" stroke-width="3" d="m362 210 4 13 14 1-12 8 2 14-12-9-13 6 5-14-9-10 15 1z"/>
+<g fill="none" stroke-width="2.7"><path d="m387 264 9 1m-88-67 2-7m-1-34 6-12m8 16 9-8"/></g></g></svg>

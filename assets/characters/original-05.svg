@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 360" width="480" height="360"><defs><pattern id="dots" patternUnits="userSpaceOnUse" width="7" height="7"><circle cx="2" cy="2" r="1.1" fill="#2a201d" opacity=".4"/></pattern><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(28)"><path d="M0 0v6" stroke="#30231d" stroke-width="1.3" opacity=".55"/></pattern></defs><g stroke="#211e1a" stroke-width="5.4" stroke-linejoin="round" stroke-linecap="round"><ellipse cx="241" cy="309" rx="136" ry="11" fill="#242621" opacity=".16" stroke-width="0"/><path d="M135 251q4-23-6-61-14-65 33-113 38-38 92-24 55 12 70 66l9 75q3 34 30 57l-17 0q5 23 21 31-29 8-48-10-9 25-39 18-19 24-42 6-13 24-37 6-14 12-39 0-23 14-42-3 16-19 15-48z" fill="#b6caca" stroke-width="4"/>
+<path d="M146 233q12-27 0-68-4-51 33-79 34-31 84-20-22-13-53-9-51 5-73 54-17 36-7 77z" fill="#e4e6d2" stroke-width="0"/>
+<path d="M159 211q-12-17-27-15-18 3-12 26l15 20m173-47q21-17 32-6 10 11-2 27l-15 15" fill="#b9cecb" stroke-width="4"/>
+<path d="M166 163q7-17 25-18 14-1 24 10m38-9q13-12 24-9 9 1 16 10" fill="none" stroke-width="6"/>
+<path d="M162 134q16 4 31-3m62-6q16 8 27 3" fill="none" stroke-width="4"/>
+<path d="M167 159q18 6 27-2 6 37-7 66-10 28-2 58-17 18-28-1 6-21 0-38-7-23 6-47 8-17 4-36zm94-14q11 8 25 1 0 22 9 46 10 21 1 50-5 14-1 34-12 15-25-1 3-21 0-43-9-26 0-46 6-15-9-41z" fill="#89becb" stroke-width="2.2"/>
+<path d="m177 175-3 16m-4 25-2 12m111-64 3 15m3 19 2 10" fill="none" stroke-width="2.3"/>
+<path d="M209 204q11-26 29-17 9 5 12 15-23-7-41 2z" fill="#715c63" stroke-width="4"/>
+<path d="M159 286q30 3 36-14 19 14 34-6 11 18 34 1 15 11 36-8 10 9 32-6l15 17q-15 8-27-2-10 26-39 18-20 27-42 9-13 26-37 6-18 14-38 0-28 17-44-2l11-11z" fill="url(#dots)" stroke-width="0"/>
+<g transform="translate(99 122) scale(0.46)"><path d="M0-17 5-5 19-2 8 7 8 20-3 12-16 17-12 3-21-7-7-7z" fill="#f7ce67" stroke-width="3"/>
+</g><g transform="translate(364 140) scale(0.34)"><path d="M0-17 5-5 19-2 8 7 8 20-3 12-16 17-12 3-21-7-7-7z" fill="#f7ce67" stroke-width="3"/>
+</g></g></svg>

@@ -1,0 +1,18 @@
+# 리소스 출처와 이용 조건
+
+## 프로젝트에서 제작한 리소스
+
+캐릭터 12종(`assets/characters/original-01.svg`부터 `original-12.svg`), 로고·사진 업로드 그림(`assets/ui/`), 헤더 포스터 구성, Canvas 기하 도형·말풍선·강조 표시, 63개 기본 밈 템플릿의 문구는 이 과제를 위해 제작했습니다. 캐릭터는 SVG 경로와 패턴을 조합하여 그렸습니다. 기본 자료를 앱에서 편집하여 만든 결과 이미지는 내려받고 SNS에 게시할 수 있습니다. 제출 예제 세 장은 기본 캐릭터와 가상의 상황 문구만 사용합니다.
+
+## 글꼴
+
+| 파일 | 제작 및 출처 | 사용 조건 |
+|---|---|---|
+| `assets/fonts/BlackHanSans-Regular.ttf` | The Black Han Sans Project Authors. [Google Fonts 원본](https://github.com/google/fonts/tree/main/ofl/blackhansans) | SIL Open Font License 1.1. 재배포 시 [라이선스 원문](assets/fonts/BlackHanSans-OFL.txt) 동봉 |
+| `assets/fonts/PretendardVariable.woff2` | 길형진 및 라이선스 원문에 기재된 원저작자. [Pretendard 원본](https://github.com/orioncactus/pretendard) | SIL Open Font License 1.1. 재배포 시 [저작권 표시·라이선스 원문](assets/fonts/Pretendard-LICENSE.txt) 동봉 |
+
+기본 이모지와 일부 추가 서체는 이용자의 OS에서 렌더링합니다. 해당 OS의 글꼴 파일은 프로젝트에 포함하지 않습니다.
+
+## 이용자가 업로드하거나 생성한 내용
+
+직접 촬영했거나 편집·공유 권한이 있는 이미지를 사용하세요. 인물 사진은 게시할 권한을 확인하세요. 가상 대화 결과에는 패러디 표시가 포함됩니다. 외부 AI를 사용할 때 적용되는 데이터 처리 조건은 [Gemini API 약관](https://ai.google.dev/gemini-api/terms)을 따릅니다.

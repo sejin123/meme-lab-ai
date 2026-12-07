@@ -1,0 +1,377 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { readFileSync } from 'node:fs';
+import { handle } from '../src/index.js';
+import { callGemini } from '../src/gemini.js';
+import { Quota, reserve, quotaDay } from '../src/rate-limit.js';
+import { validateRequest, readBody } from '../src/validation.js';
+import { generateMemes, getAIStatus } from '../../js/ai-client.js';
+
+const origin = 'https://meme.example';
+const image = {
+  mimeType: 'image/jpeg',
+  data: readFileSync(new URL('sample-jpeg.txt', import.meta.url), 'ascii'),
+};
+const options = {
+  GEMINI_API_KEY: 'unit-only',
+  GEMINI_MODEL: 'gemini-3.1-flash-lite',
+  ALLOWED_ORIGINS: origin,
+  GLOBAL_DAILY_LIMIT: '9',
+  GLOBAL_MINUTE_LIMIT: '9',
+};
+const defaultInput = { requestId: '1234567890abcdef', consent: true, text: '과제가 끝나지 않는다' };
+function request(body = defaultInput, overrides = {}) {
+  return new Request('https://worker.example/api/generate', {
+    method: 'POST',
+    body: JSON.stringify(body),
+    headers: { Origin: origin, 'Content-Type': 'application/json' },
+    ...overrides,
+  });
+}
+function quotaStore(env) {
+  const db = new DatabaseSync(':memory:');
+  const sql = {
+    exec(statement, ...args) {
+      return db.prepare(statement).all(...args);
+    },
+  };
+  let alarm = null;
+  const storage = {
+    sql,
+    getAlarm: async () => alarm,
+    setAlarm: async (n) => {
+      alarm = n;
+    },
+    transactionSync(fn) {
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        const r = fn();
+        db.exec('COMMIT');
+        return r;
+      } catch (error) {
+        db.exec('ROLLBACK');
+        throw error;
+      }
+    },
+  };
+  const obj = new Quota({ storage }, env);
+  return {
+    storage,
+    db,
+    QUOTA: { idFromName: () => 1, get: () => ({ fetch: (u, init) => obj.fetch(new Request(u, init)) }) },
+  };
+}
+function upstream(raw) {
+  return Response.json({
+    candidates: [
+      {
+        finishReason: 'STOP',
+        content: { parts: [{ text: typeof raw === 'string' ? raw : JSON.stringify(raw) }] },
+      },
+    ],
+  });
+}
+// Test-only transport fixtures cannot be imported by the public frontend or Worker.
+const analysis = { scene: '검증용 장면', visualMood: '검증용 색감', category: 'student' };
+const fixture = {
+  analysis,
+  memes: ['classic', 'pov', 'variety', 'thought', 'reaction'].map((style, i) => ({
+    title: '검증' + i,
+    topText: '위' + i,
+    bottomText: '아래' + i,
+    style,
+    category: 'student',
+    layout: 'single',
+    aspectRatio: '1:1',
+    baseImageId: 'original-01',
+    extraTexts: [],
+    speechBubbles: [],
+    filter: 'original',
+    filterIntensity: 0,
+    textColor: '#FFFFFF',
+    strokeColor: '#181818',
+    textPosition: { x: 0.5, y: 0.15 },
+    stickers: [],
+    highlights: [],
+    caption: '테스트 게시글',
+    hashtags: ['검증'],
+    reason: '단위 테스트에서만 사용',
+  })),
+};
+function setup(env = {}) {
+  const settings = { ...options, ...env };
+  const { storage, db, QUOTA } = quotaStore(settings);
+  return { storage, db, env: { ...settings, QUOTA } };
+}
+test('status, disabled keys, limits and paid/unreviewed models fail closed; no key or prompt in public status', async () => {
+  for (const extra of [
+    {},
+    { GEMINI_API_KEY: '' },
+    { GEMINI_MODEL: 'other' },
+    { GLOBAL_DAILY_LIMIT: '0' },
+    { TURNSTILE_SITE_KEY: 'public-only' },
+  ]) {
+    const { env, db } = setup(extra);
+    const resp = await handle(
+      new Request('https://worker.example/api/status', { headers: { Origin: origin } }),
+      env,
+    );
+    assert.equal(resp.status, 200);
+    assert.equal(resp.headers.get('Cache-Control'), 'no-store');
+    const raw = await resp.text();
+    assert.equal(raw.includes('unit-only'), false);
+    const status = JSON.parse(raw);
+    assert.deepEqual(Object.keys(status).sort(), ['available', 'message', 'turnstileSiteKey']);
+    assert.equal(status.available, Object.keys(extra).length === 0);
+    if (!status.available) assert.equal((await handle(request(), env)).status, 503);
+    db.close();
+  }
+});
+test('Origin, method, path, content type, consent and request body validation', async () => {
+  const { env, db } = setup();
+  for (const [req, status] of [
+    [request(defaultInput, { headers: { Origin: 'https://unlisted.example' } }), 403],
+    [request(defaultInput, { headers: {} }), 403],
+    [new Request('https://worker.example/api/generate', { headers: { Origin: origin } }), 405],
+    [new Request('https://worker.example/no'), 404],
+    [request(defaultInput, { headers: { Origin: origin } }), 415],
+    [request({ ...defaultInput, consent: false }), 400],
+    [request({ ...defaultInput, text: '  ' }), 400],
+    [request({ ...defaultInput, text: '가'.repeat(1001) }), 400],
+    [request({ ...defaultInput, intensity: 99 }), 400],
+    [request(defaultInput, { body: '{' }), 400],
+    [request({ ...defaultInput, image: { mimeType: 'image/jpeg', data: 'data:text/plain,err' } }), 400],
+    [request({ ...defaultInput, image: { mimeType: 'image/jpeg', data: 'A'.repeat(3_000_000) } }), 413],
+  ])
+    assert.equal((await handle(req, env)).status, status);
+  const pre = await handle(
+    new Request('https://worker.example/api/generate', {
+      method: 'OPTIONS',
+      headers: { Origin: origin, 'Access-Control-Request-Method': 'POST' },
+    }),
+    env,
+  );
+  assert.equal(pre.status, 204);
+  assert.equal(pre.headers.get('Access-Control-Allow-Origin'), origin);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM requests').get().n, 0);
+  db.close();
+});
+test('lying Content-Length and oversize stream are rejected', async () => {
+  await assert.rejects(readBody(request(defaultInput, { headers: { 'Content-Length': '3000000' } })), {
+    status: 413,
+  });
+  await assert.rejects(readBody(request(defaultInput, { body: 'x'.repeat(3_000_000) })), { status: 413 });
+});
+test('text-only, image-only and combined payloads each generate one structured request with 5 candidates in the response', async () => {
+  for (const spec of [{ text: '문구만' }, { text: '', image }, { text: '이미지와 문구', image }]) {
+    const { env, db } = setup();
+    let calls = 0;
+    const res = await handle(request({ ...defaultInput, ...spec }), env, async (url, init) => {
+      calls++;
+      assert.ok(url.endsWith('/gemini-3.1-flash-lite:generateContent'));
+      assert.ok(!url.includes('unit-only'));
+      assert.equal(init.headers['x-goog-api-key'], 'unit-only');
+      const payload = JSON.parse(init.body);
+      assert.equal(payload.generationConfig.responseMimeType, 'application/json');
+      assert.equal(payload.generationConfig.responseJsonSchema.properties.memes.minItems, 5);
+      assert.equal(JSON.parse(payload.contents[0].parts[0].text).text, spec.text);
+      assert.equal(payload.contents[0].parts.length, spec.image ? 2 : 1);
+      if (spec.image) assert.deepEqual(payload.contents[0].parts[1].inlineData, image);
+      return upstream(fixture);
+    });
+    assert.equal(res.status, 200);
+    assert.equal(calls, 1);
+    const result = await res.json();
+    assert.equal(result.memes.length, 5);
+    assert.equal(result.generationMode, 'ai');
+    db.close();
+  }
+});
+test('image size, metadata and dimension checks reject changed JPEG', () => {
+  const bytes = Buffer.from(image.data, 'base64');
+  const exif = Buffer.concat([
+    bytes.subarray(0, 2),
+    Buffer.from([255, 225, 0, 4, 69, 88]),
+    bytes.subarray(2),
+  ]);
+  assert.throws(
+    () => validateRequest({ ...defaultInput, image: { ...image, data: exif.toString('base64') } }),
+    { status: 400 },
+  );
+  const frame = bytes.indexOf(Buffer.from([255, 192]));
+  assert.ok(frame > 0);
+  bytes.writeUInt16BE(1025, frame + 7);
+  assert.throws(
+    () => validateRequest({ ...defaultInput, image: { ...image, data: bytes.toString('base64') } }),
+    { status: 413 },
+  );
+});
+test('malformed JSON, missing fields, duplicate cards, safety block, upstream 429 and network failure', async () => {
+  const replies = [
+    [() => upstream('oops'), 502],
+    [() => upstream({ analysis, memes: [] }), 502],
+    [() => upstream({ analysis, memes: Array(5).fill(fixture.memes[0]) }), 502],
+    [() => Response.json({ candidates: [{ finishReason: 'SAFETY' }] }), 502],
+    [() => new Response('', { status: 429 }), 429],
+    [() => new Response('', { status: 403 }), 503],
+    [
+      () => {
+        throw new TypeError('private upstream detail');
+      },
+      502,
+    ],
+  ];
+  for (const [reply, status] of replies) {
+    const { env, db } = setup();
+    const res = await handle(request(), env, reply);
+    assert.equal(res.status, status);
+    assert.ok(!(await res.text()).includes('private upstream detail'));
+    db.close();
+  }
+});
+test('unknown enums, coordinates and colors are safely normalized', async () => {
+  const { env, db } = setup(),
+    bad = structuredClone(fixture);
+  Object.assign(bad.memes[0], {
+    style: 'unsupported',
+    filter: 'unsupported',
+    baseImageId: 'https://example.com',
+    layout: 'unsupported',
+    textColor: 'url(...)',
+    filterIntensity: 20,
+    textPosition: { x: -9, y: 7 },
+    stickers: ['unlisted', 'eyes'],
+    highlights: ['javascript:'],
+  });
+  const res = await handle(request(), env, () => upstream(bad));
+  assert.equal(res.status, 200);
+  const [m] = (await res.json()).memes;
+  assert.equal(m.style, 'classic');
+  assert.equal(m.filter, 'original');
+  assert.equal(m.layout, 'single');
+  assert.equal(m.baseImageId, 'original-01');
+  assert.equal(m.textColor, '#FFFFFF');
+  assert.equal(m.filterIntensity, 1);
+  assert.deepEqual(m.textPosition, { x: 0, y: 1 });
+  assert.deepEqual(m.stickers, ['eyes']);
+  assert.deepEqual(m.highlights, []);
+  db.close();
+});
+test('regeneration preserves the selected copy or design', async () => {
+  for (const instruction of ['문구만 다시 생성', '스타일만 다시 생성']) {
+    const { env, db } = setup(),
+      previous = { ...fixture.memes[0], topText: '고정 문구', filter: 'cool' };
+    const res = await handle(request({ ...defaultInput, instruction, previous }), env, (_url, req) => {
+      const payload = JSON.parse(JSON.parse(req.body).contents[0].parts[0].text);
+      assert.equal(payload.previous.topText, '고정 문구');
+      assert.equal(payload.instruction, instruction);
+      return upstream(fixture);
+    });
+    assert.equal(res.status, 200);
+    const memes = (await res.json()).memes;
+    assert.ok(
+      memes.every((m) =>
+        instruction === '문구만 다시 생성' ? m.filter === 'cool' : m.topText === '고정 문구',
+      ),
+    );
+    db.close();
+  }
+});
+test('timeout aborts upstream and returns 504', async () => {
+  const { env, db } = setup(),
+    keepAlive = setTimeout(() => {}, 100);
+  try {
+    await assert.rejects(
+      callGemini(
+        env,
+        validateRequest(defaultInput),
+        undefined,
+        (_, init) =>
+          new Promise((_, reject) => {
+            init.signal.addEventListener('abort', () => reject(init.signal.reason), { once: true });
+          }),
+        10,
+      ),
+      { status: 504 },
+    );
+  } finally {
+    clearTimeout(keepAlive);
+    db.close();
+  }
+});
+test('strict SQL reservations enforce personal, duplicate, global, cooldown, rolling minute limits and Pacific day rollover', () => {
+  const { storage, db, env } = setup({
+    GLOBAL_DAILY_LIMIT: '3',
+    CLIENT_DAILY_LIMIT: '2',
+    GLOBAL_MINUTE_LIMIT: '2',
+  });
+  const now = Date.parse('2026-12-07T18:00:00Z');
+  assert.equal(reserve(storage, env, 'a', 'first', now), null);
+  assert.match(reserve(storage, env, 'a', 'first', now + 6000), /같은 요청/);
+  assert.match(reserve(storage, env, 'a', 'second', now + 4999), /연속/);
+  assert.equal(reserve(storage, env, 'a', 'second', now + 5000), null);
+  assert.match(reserve(storage, env, 'b', 'third', now + 5500), /분당/);
+  assert.match(reserve(storage, env, 'a', 'third', now + 61_000), /이 연결/);
+  assert.equal(reserve(storage, env, 'b', 'third', now + 61_000), null);
+  assert.match(reserve(storage, env, 'c', 'fourth', now + 62_000), /서비스/);
+  assert.equal(reserve(storage, env, 'a', 'first', now + 86_400_000), null);
+  assert.notEqual(quotaDay(Date.parse('2026-03-09T06:59:59Z')), quotaDay(Date.parse('2026-03-09T07:00:00Z')));
+  db.close();
+});
+test('concurrent accepted origins and arbitrary client budget fields cannot spend past global cap; raw inputs not persisted', async () => {
+  const { env, db } = setup({ GLOBAL_DAILY_LIMIT: '2' });
+  let calls = 0;
+  const run = (i) =>
+    handle(
+      request(
+        { ...defaultInput, requestId: 'approved-request-' + i, remaining: 100 },
+        {
+          headers: { Origin: origin, 'Content-Type': 'application/json', 'CF-Connecting-IP': '192.0.2.' + i },
+        },
+      ),
+      env,
+      () => {
+        calls++;
+        return upstream(fixture);
+      },
+    );
+  const responses = await Promise.all(Array.from({ length: 8 }, (_, i) => run(i)));
+  assert.equal(calls, 2);
+  assert.equal(responses.filter((r) => r.status === 429).length, 6);
+  const rows = JSON.stringify(db.prepare('SELECT * FROM requests').all());
+  assert.ok(!rows.includes('192.0.2.') && !rows.includes(defaultInput.text));
+  db.close();
+});
+test('Turnstile rejects absent token, wrong action and wrong hostname before reserving a call', async () => {
+  const { env, db } = setup({ TURNSTILE_SITE_KEY: 'public-unit', TURNSTILE_SECRET_KEY: 'private-unit' });
+  assert.equal((await handle(request(), env)).status, 400);
+  for (const answer of [
+    { success: true, action: 'wrong', hostname: 'meme.example' },
+    { success: true, action: 'generate', hostname: 'other.example' },
+  ]) {
+    assert.equal(
+      (await handle(request({ ...defaultInput, turnstileToken: 'test' }), env, () => Response.json(answer)))
+        .status,
+      400,
+    );
+  }
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM requests').get().n, 0);
+  db.close();
+});
+test('unconfigured frontend and refusal of external transmission make zero fetches', async () => {
+  const orig = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = () => {
+    calls++;
+    throw new Error();
+  };
+  try {
+    assert.equal((await getAIStatus()).available, false);
+    await assert.rejects(generateMemes({ text: '입력', consent: false }), { status: 400 });
+    await assert.rejects(generateMemes({ text: '입력', consent: true }), { status: 503 });
+    assert.equal(calls, 0);
+  } finally {
+    globalThis.fetch = orig;
+  }
+});
