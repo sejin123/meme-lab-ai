@@ -2,11 +2,11 @@
 
 ## 1. 결과물 URL
 
-공개 배포 대기. GitHub Pages 배포와 로그아웃 접속을 확인한 뒤 실제 URL을 기입합니다.
+[MEME LAB AI 공개 편집기](https://sejin123.github.io/meme-lab-ai/)
 
 ## 2. 소스 URL
 
-저장소 게시 대기. 공개 저장소가 생성되고 소스가 올라간 뒤 실제 URL을 기입합니다.
+[sejin123/meme-lab-ai 공개 저장소](https://github.com/sejin123/meme-lab-ai)
 
 ## 3. 짧은 확인 방법 4줄
 

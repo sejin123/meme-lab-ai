@@ -29,4 +29,4 @@ Worker 통합 테스트는 [AI 검증 기록](ai-tests.md)의 명령을 따릅�
 | 템플릿 관리 | 실제 IndexedDB에 사용자 작업 세 개 생성, 조회·변경·삭제, 프로필 내 페이지 새로고침, 공간 부족 시 이전 데이터 비교 | [저장소](data-results.md), [화면 통합](test-results.md) |
 | 제출과 배포 | 예제 생성·메타데이터 및 실제 PNG 픽셀 비교, 출처와 Secret 점검, 정적 빌드와 Worker dry run | [예제](../examples/README.md), [AI 검증](ai-tests.md), [출처](../LICENSES.md) |
 
-실제 Gemini와 공개 URL 항목은 운영 계정 설정이 필요합니다. 공급자 대역은 테스트 프로세스에서만 사용합니다.
+GitHub Pages 편집기와 공개 저장소의 비로그인 접속을 확인했습니다. 실제 운영 Gemini 호출은 별도 Worker 설정이 필요합니다. 공급자 대역은 테스트 프로세스에서만 사용합니다. [공개 결과물 및 소스](../SUBMISSION.md)

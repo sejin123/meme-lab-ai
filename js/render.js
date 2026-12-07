@@ -6,6 +6,7 @@ export { readImage, loadImage, validateProjectImages, inspectImage } from './ima
 const surface = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
 const bgCache = new WeakMap(),
   tickets = new WeakMap();
+let composition;
 const fonts = {
   sans: 'Pretendard,"Malgun Gothic",sans-serif',
   impact: 'Poster,Pretendard,"Arial Black",sans-serif',
@@ -495,7 +496,13 @@ export async function renderProject(canvas, p) {
   if (tickets.get(canvas) !== ticket) return canvas;
   if (canvas.width !== W) canvas.width = W;
   if (canvas.height !== H) canvas.height = H;
-  const ctx = canvas.getContext('2d'),
+  // DOM canvases inherit CSS font-synthesis. Compose text on one detached surface
+  // so the preview and downloaded image use exactly the same glyph outlines.
+  // All drawing and the final copy are synchronous after the last await above.
+  composition ??= surface(W, H);
+  if (composition.width !== W) composition.width = W;
+  if (composition.height !== H) composition.height = H;
+  const ctx = composition.getContext('2d'),
     unit = Math.min(W, H) / 1080;
   ctx.clearRect(0, 0, W, H);
   ctx.drawImage(base, 0, 0);
@@ -521,6 +528,13 @@ export async function renderProject(canvas, p) {
     ctx.fillText('가상 대화 · 패러디', W / 2, H * 0.972);
     ctx.restore();
   }
+  const output = canvas.getContext('2d');
+  output.save();
+  output.resetTransform();
+  output.globalAlpha = 1;
+  output.globalCompositeOperation = 'copy';
+  output.drawImage(composition, 0, 0);
+  output.restore();
   return canvas;
 }
 export async function projectBlob(p, { format = 'png', quality = 0.91 } = {}) {

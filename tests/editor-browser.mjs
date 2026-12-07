@@ -217,6 +217,41 @@ try {
     await act('다시 실행');
     assert.equal((await state()).elements[0].text, '주말이 사라졌습니다');
   });
+  for (const [ratio, width, height] of [
+    ['1:1', 1080, 1080],
+    ['4:5', 1080, 1350],
+    ['9:16', 1080, 1920],
+    ['16:9', 1920, 1080],
+  ]) {
+    await ui('편집 화면과 실제 다운로드 PNG의 모든 RGBA 값 일치 · ' + ratio, async () => {
+      await page.getByLabel('화면 비율', { exact: true }).selectOption(ratio);
+      await act('다운로드');
+      const downloadEvent = page.waitForEvent('download');
+      await page.locator('dialog.ed-modal[open]').getByRole('button', { name: '이미지 다운로드' }).click();
+      const download = await downloadEvent;
+      const chunks = [];
+      for await (const chunk of await download.createReadStream()) chunks.push(chunk);
+      const png = Buffer.concat(chunks);
+      assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+      assert.equal(png.readUInt32BE(16), width);
+      assert.equal(png.readUInt32BE(20), height);
+      const identical = await page.locator('.ed-canvas').evaluate(async (preview, base64) => {
+        const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+        const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+        const decoded = document.createElement('canvas');
+        decoded.width = bitmap.width;
+        decoded.height = bitmap.height;
+        decoded.getContext('2d').drawImage(bitmap, 0, 0);
+        bitmap.close();
+        if (preview.width !== decoded.width || preview.height !== decoded.height) return false;
+        const rgba = (c) => c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+        const expected = rgba(preview), actual = rgba(decoded);
+        return expected.every((v, i) => v === actual[i]);
+      }, png.toString('base64'));
+      assert(identical, '편집 화면과 다운로드 PNG의 픽셀이 다릅니다.');
+    });
+  }
+  await page.getByLabel('화면 비율', { exact: true }).selectOption('1:1');
   await ui('10종 한국 예능 프리셋', async () => {
     await tool('style');
     const keys = await page.evaluate(() => Object.keys(R.PRESETS));
