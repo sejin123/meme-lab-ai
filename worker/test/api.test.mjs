@@ -4,8 +4,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import { handle } from '../src/index.js';
 import { callGemini } from '../src/gemini.js';
-import { Quota, reserve, quotaDay } from '../src/rate-limit.js';
-import { validateRequest, readBody } from '../src/validation.js';
+import { Quota, reserve, reserveScene, quotaDay } from '../src/rate-limit.js';
+import { normalizeResponse, validateRequest, readBody } from '../src/validation.js';
 import { generateMemes, getAIStatus } from '../../js/ai-client.js';
 
 const origin = 'https://meme.example';
@@ -171,8 +171,17 @@ test('lying Content-Length and oversize stream are rejected', async () => {
   });
   await assert.rejects(readBody(request(defaultInput, { body: 'x'.repeat(3_000_000) })), { status: 413 });
 });
-test('text-only, image-only and combined payloads each generate one structured request with 5 candidates in the response', async () => {
-  for (const spec of [{ text: '문구만' }, { text: '', image }, { text: '이미지와 문구', image }]) {
+test('only a new drawing spends LOW thinking effort; each input gets five suggestions in one model call', async () => {
+  const previous = fixture.memes[0];
+  const cases = [
+    [{ text: '새 그림' }, true],
+    [{ text: '', image }, false],
+    [{ text: '이미지와 문구', image, includeIllustration: true }, false],
+    [{ text: '게시글 자막', includeIllustration: false }, false],
+    [{ text: '내 그림 재사용', previous }, false],
+    [{ text: '규칙 시안에 새 그림', previous, includeIllustration: true }, true],
+  ];
+  for (const [spec, draw] of cases) {
     const { env, db } = setup();
     let calls = 0;
     const res = await handle(request({ ...defaultInput, ...spec }), env, async (url, init) => {
@@ -182,9 +191,12 @@ test('text-only, image-only and combined payloads each generate one structured r
       assert.equal(init.headers['x-goog-api-key'], 'unit-only');
       const payload = JSON.parse(init.body);
       assert.equal(payload.generationConfig.responseMimeType, 'application/json');
+      assert.equal(payload.generationConfig.thinkingConfig.thinkingLevel, draw ? 'LOW' : 'MINIMAL');
+      assert.equal(payload.generationConfig.candidateCount, 1);
       const schema = payload.generationConfig.responseJsonSchema;
-      assert.equal(schema.required.includes('illustration'), !spec.image);
-      if (spec.image) assert.equal(schema.properties.memes.minItems, 5);
+      assert.equal(schema.required.includes('illustration'), draw);
+      assert.equal(schema.required.includes('imageBrief'), draw);
+      if (!draw) assert.equal(schema.properties.memes.minItems, 5);
       else {
         assert.doesNotMatch(JSON.stringify(schema), /"(minItems|maxItems|enum|minimum|maximum)":/);
         assert.deepEqual(schema.properties.illustration.properties.paths.items.required, ['d', 'fill', 'stroke', 'strokeWidth']);
@@ -200,9 +212,41 @@ test('text-only, image-only and combined payloads each generate one structured r
     const result = await res.json();
     assert.equal(result.memes.length, 5);
     assert.equal(result.generationMode, 'ai');
-    assert.deepEqual(result.illustration, spec.image ? undefined : fixture.illustration);
+    assert.deepEqual(result.illustration, draw ? fixture.illustration : undefined);
     db.close();
   }
+});
+test('a plain English image brief is optional and independent of vector validation', () => {
+  const imageBrief = 'A detailed editorial illustration of a baker reaching for a rolling lemon as it tips over the edge of a flour-covered worktop. One open hand touches the lemon, while the other holds a wobbling bowl. Soft window light, with clear space above.';
+  assert.equal(normalizeResponse({ ...fixture, imageBrief }, true).imageBrief, imageBrief);
+  assert.equal(normalizeResponse({ ...fixture, illustration: undefined, imageBrief }).imageBrief, imageBrief);
+  for (const usable of [imageBrief.split('.')[0], imageBrief.repeat(4)]) {
+    assert.equal(normalizeResponse({ ...fixture, imageBrief: usable }).imageBrief, usable);
+  }
+  for (const invalid of [undefined, [], 'too short', '글자'.repeat(110), imageBrief.repeat(8), imageBrief + ' https://example.com']) {
+    const result = normalizeResponse({ ...fixture, imageBrief: invalid }, true);
+    assert.equal(result.imageBrief, undefined);
+    assert.deepEqual(result.illustration, fixture.illustration);
+  }
+});
+test('only an opted-in, bound image model can use a valid brief after vector rejection', async () => {
+  const imageBrief = 'An editorial illustration of a baker leaning over the worktop and catching a lemon just as it rolls off the edge.';
+  const raw = { ...fixture, imageBrief, illustration: { ...fixture.illustration, paths: [{ d: '<svg/>' }] } };
+  const binding = { run() { assert.fail('Gemini response normalization must not call the image model'); } };
+  const { env, db } = setup();
+  const generate = (useImageModel, SCENE_AI, response) =>
+    callGemini({ ...env, SCENE_AI }, validateRequest({ ...defaultInput, useImageModel }), undefined, () => upstream(response));
+  for (const illustration of [undefined, raw.illustration]) {
+    const result = await generate(true, binding, { ...raw, illustration });
+    assert.equal(result.imageBrief, imageBrief);
+    assert.equal(result.illustration, undefined);
+    assert.equal(result.memes.length, 5);
+  }
+  for (const [optedIn, configured, response] of [
+    [false, binding, raw], [true, undefined, raw], [true, {}, raw],
+    [true, binding, { ...raw, imageBrief: '' }], [true, binding, { ...raw, memes: [] }],
+  ]) await assert.rejects(generate(optedIn, configured, response), { status: 502 });
+  db.close();
 });
 test('illustrated result still enforces five designs locally and reports a provider schema refusal without exposing details', async () => {
   const { env, db } = setup();
@@ -408,6 +452,48 @@ test('Turnstile rejects absent token, wrong action and wrong hostname before res
     );
   }
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM requests').get().n, 0);
+  db.close();
+});
+
+test('the image budget rolls over at UTC midnight and never accepts an unbounded configuration', () => {
+  const { db, storage } = setup();
+  const now = Date.parse('2026-12-08T23:59:59Z');
+  for (const limit of [undefined, '0', '101', 'many'])
+    assert.equal(reserveScene(storage, { SCENE_DAILY_LIMIT: limit }, now), false);
+  const budget = { SCENE_DAILY_LIMIT: '1' };
+  assert.equal(reserveScene(storage, budget, now), true);
+  assert.equal(reserveScene(storage, budget, now), false);
+  assert.equal(reserveScene(storage, budget, now + 1000), true);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM scene_daily').get().n, 1);
+  db.close();
+});
+
+test('send one private brief for a new text scene only, preserve vectors when image quota is exhausted', async () => {
+  const brief = 'Editorial illustration of a sleepy baker reaching for a rolling lemon before it falls from the flour-covered worktop. The fingertips just touch the lemon, and a wide mixing bowl tilts towards the window.';
+  const prompts = [];
+  const { env, db } = setup({
+    SCENE_DAILY_LIMIT: '1',
+    SCENE_AI: { async run(_model, { prompt }) { prompts.push(prompt); return { image: image.data }; } },
+  });
+  const inputs = [
+    { useImageModel: true, image },
+    {},
+    { useImageModel: true, includeIllustration: false },
+    { useImageModel: true, includeIllustration: true },
+    { useImageModel: true, includeIllustration: true },
+  ];
+  for (const [i, options] of inputs.entries()) {
+    const req = request({ ...defaultInput, ...options, requestId: 'scene-regression-' + i }, {
+      headers: { Origin: origin, 'Content-Type': 'application/json', 'CF-Connecting-IP': '192.0.2.' + i },
+    });
+    const res = await handle(req, env, () => upstream({ ...fixture, imageBrief: brief }));
+    assert.equal(res.status, 200);
+    const result = await res.json();
+    assert.equal(result.sceneImage, i === 3 ? 'data:image/jpeg;base64,' + image.data : undefined);
+    assert.equal(result.imageBrief, undefined);
+    if (i === 4) assert.ok(result.illustration);
+  }
+  assert.deepEqual(prompts, [brief]);
   db.close();
 });
 test('unconfigured frontend and refusal of external transmission make zero fetches', async () => {

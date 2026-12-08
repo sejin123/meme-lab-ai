@@ -1,5 +1,5 @@
 // Cache only the public application shell. Uploaded files and AI calls never enter this cache.
-const CACHE = 'meme-lab-static-v2-scene-art';
+const CACHE = 'meme-lab-static-v3-scene-image';
 const modules = [
   'app',
   'ui',

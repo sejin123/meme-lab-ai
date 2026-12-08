@@ -68,3 +68,19 @@ test('legacy project JSON and stored historic source suggestion keep their layer
   malformed.images[0].fit = 'unexpected';
   assert.throws(() => validateProject(malformed));
 });
+
+test('a square generated raster fits every caption layout without covering its text', () => {
+  for (const aspectRatio of Object.keys(RATIOS)) {
+    for (const style of Object.keys(STYLES)) {
+      const suggestion = { style, aspectRatio, topText: '잠시 후', bottomText: '커피가 식었다' };
+      const project = createProject(suggestion);
+      composeAIRecommendation(project, suggestion, { isPhoto: false, imageRatio: 1 });
+      const im = project.images[0], ratio = project.canvasWidth / project.canvasHeight;
+      const w = im.scale * Math.min(1, 1 / ratio), h = w * ratio;
+      const image = bounds({ ...im, w, h });
+      assert.equal(im.fit, 'contain');
+      assert(image[0] >= 0 && image[1] >= 0 && image[2] <= 1 && image[3] <= 1);
+      for (const caption of project.elements) assert(!intersects(image, bounds(caption)));
+    }
+  }
+});

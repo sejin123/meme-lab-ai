@@ -9,7 +9,7 @@ let attempts = 0;
 const runtime = new Miniflare(
   convertV4MiniflareOptions({
     modulesRoot: fileURLToPath(new URL('../../', import.meta.url)),
-    modules: ['../src/index', '../src/rate-limit', '../src/validation', '../src/prompt', '../src/gemini', '../../js/scene-art'].map((name) => {
+    modules: ['../src/index', '../src/rate-limit', '../src/validation', '../src/prompt', '../src/gemini', '../src/scene-image', '../../js/scene-art'].map((name) => {
       const file = new URL(name + '.js', import.meta.url);
       return { type: 'ESModule', path: fileURLToPath(file), contents: readFileSync(file, 'utf8') };
     }),

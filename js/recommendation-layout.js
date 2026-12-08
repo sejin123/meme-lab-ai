@@ -29,12 +29,11 @@ function typeWidth(text, size) {
 function place(layer, left, top, width, height) {
   Object.assign(layer, { x: left + width / 2, y: top + height / 2, w: width, h: height });
 }
-function fitDrawing(project, left, top, width, height) {
+function fitDrawing(project, imageRatio, left, top, width, height) {
   const image = project.images[0];
-  // Both the original characters and generated scenes use a 480×360 artboard.
   const ratio = project.canvasWidth / project.canvasHeight;
-  const naturalWidth = Math.min(1, (4 / 3) / ratio);
-  const naturalHeight = naturalWidth * ratio / (4 / 3);
+  const naturalWidth = Math.min(1, imageRatio / ratio);
+  const naturalHeight = naturalWidth * ratio / imageRatio;
   Object.assign(image, { fit: 'contain', x: left + width / 2, y: top + height / 2,
     scale: Math.min(width / naturalWidth, height / naturalHeight) });
 }
@@ -91,7 +90,7 @@ function stack(project, layers, box, align) {
   });
 }
 
-export function composeAIRecommendation(project, recommendation, { isPhoto = false } = {}) {
+export function composeAIRecommendation(project, recommendation, { isPhoto = false, imageRatio = 4 / 3 } = {}) {
   if (project.layout !== 'single' || !project.images.length) return project;
   const count = Number(Boolean(recommendation.topText)) + Number(Boolean(recommendation.bottomText));
   const main = project.elements.slice(0, count);
@@ -123,7 +122,7 @@ export function composeAIRecommendation(project, recommendation, { isPhoto = fal
     }
   } else if (wide) {
     const rightArt = project.style === 'pov' || project.style === 'thought';
-    fitDrawing(project, rightArt ? 0.48 : 0.02, 0.11, 0.50, 0.78);
+    fitDrawing(project, imageRatio, rightArt ? 0.48 : 0.02, 0.11, 0.50, 0.78);
     stack(project, all, [rightArt ? 0.04 : 0.55, 0.13, 0.41, 0.74], look.align);
   } else if (project.style === 'pov' || project.style === 'thought' || main.length === 1) {
     const below = project.style === 'thought' || (project.style === 'reaction' && main.length === 1);
@@ -132,13 +131,13 @@ export function composeAIRecommendation(project, recommendation, { isPhoto = fal
     stack(project, all, [0.07, textY, 0.86, textH], look.align);
     const artStart = below ? top : textY + textH + 0.015;
     const artEnd = below ? textY - 0.015 : bottom;
-    fitDrawing(project, 0.03, artStart, 0.94, artEnd - artStart);
+    fitDrawing(project, imageRatio, 0.03, artStart, 0.94, artEnd - artStart);
   } else {
     const topH = support.length ? 0.24 : 0.14, bottomH = 0.17;
     stack(project, [main[0], ...support], [0.065, top, 0.87, topH], look.align);
     stack(project, [last], [0.055, bottom - bottomH, 0.89, bottomH], look.align);
     const artStart = top + topH + 0.012, artEnd = bottom - bottomH - 0.012;
-    fitDrawing(project, 0.03, artStart, 0.94, artEnd - artStart);
+    fitDrawing(project, imageRatio, 0.03, artStart, 0.94, artEnd - artStart);
   }
   const ornaments = project.elements.filter((l) => l.type === 'sticker' || l.type === 'highlight');
   let corner = 0;

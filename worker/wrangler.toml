@@ -32,6 +32,7 @@ name = "meme-lab-ai"
 GEMINI_MODEL = "gemini-3.1-flash-lite"
 ALLOWED_ORIGINS = "https://sejin123.github.io"
 GLOBAL_DAILY_LIMIT = "450"
+SCENE_DAILY_LIMIT = "100"
 CLIENT_DAILY_LIMIT = "30"
 GLOBAL_MINUTE_LIMIT = "2"
 MIN_INTERVAL_SECONDS = "5"
@@ -40,3 +41,6 @@ TURNSTILE_SITE_KEY = ""
 [[env.production.durable_objects.bindings]]
 name = "QUOTA"
 class_name = "Quota"
+
+[env.production.ai]
+binding = "SCENE_AI"

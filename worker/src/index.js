@@ -1,5 +1,6 @@
 import { ApiError, readBody, validateRequest } from './validation.js';
 import { callGemini } from './gemini.js';
+import { generateSceneImage } from './scene-image.js';
 import { anonymousActor, limits } from './rate-limit.js';
 export { Quota } from './rate-limit.js';
 
@@ -95,7 +96,22 @@ export async function handle(request, env, fetcher = fetch) {
     });
     if (decision.status === 429) throw new ApiError(429, (await decision.json()).error);
     if (!decision.ok) throw new ApiError(503, '무료 사용량 확인에 실패했습니다.');
-    return json(await callGemini(env, input, request.signal, fetcher));
+    const { imageBrief, ...result } = await callGemini(env, input, request.signal, fetcher);
+    if (env.SCENE_AI && input.useImageModel && imageBrief) {
+      // A second provider is optional. Its quota or availability must not discard the captions.
+      try {
+        const slot = await quota.fetch('https://quota.internal/scene', { method: 'POST' });
+        if (slot.ok) {
+          const image = await generateSceneImage(env.SCENE_AI, imageBrief, request.signal);
+          if (image) result.sceneImage = image;
+        }
+      } catch {
+        request.signal.throwIfAborted();
+      }
+    }
+    if (input.includeIllustration && !result.sceneImage && !result.illustration)
+      throw new ApiError(502, '장면 이미지를 완성하지 못했습니다. 기기 내 추천을 사용할 수 있습니다.');
+    return json(result);
   } catch (error) {
     return json(
       { error: error instanceof ApiError ? error.message : 'AI 서비스를 잠시 사용할 수 없습니다.' },

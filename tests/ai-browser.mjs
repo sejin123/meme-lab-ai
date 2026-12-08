@@ -39,7 +39,17 @@ const scene = {
 };
 let calls = 0,
   quotaExceeded = false,
-  prev = null;
+  prev = null,
+  rasterCalls = 0,
+  corruptWireImage = false,
+  modelImage;
+const imageBrief = 'An open notebook and a stubby yellow pencil sit on a tiled desk under a warm afternoon window. The pencil leans across the last empty square of paper while a graphite eraser leaves a trail of crumbs beside the notebook.';
+env.SCENE_AI = { run: async (model, data) => {
+  assert.equal(model, '@cf/black-forest-labs/flux-1-schnell');
+  assert.deepEqual(data, { prompt: imageBrief, steps: 4 });
+  rasterCalls++;
+  return { image: modelImage.split(',')[1] };
+} };
 const requestModes = [];
 try {
   await page.route('**/js/config.js', (r) =>
@@ -49,7 +59,7 @@ try {
     const req = route.request();
     if (req.method() === 'POST') {
       const payload = req.postDataJSON();
-      requestModes.push({ drawing: payload.includeIllustration, photo: Boolean(payload.image) });
+      requestModes.push({ drawing: payload.includeIllustration, raster: payload.useImageModel, photo: Boolean(payload.image) });
     }
     const request = new Request(req.url(), {
       method: req.method(),
@@ -70,7 +80,7 @@ try {
                 {
                   text: JSON.stringify({
                     analysis: { scene: '계약 검사', visualMood: '로컬 공급자 대역', category: 'student' },
-                    ...(modelRequest.generationConfig.responseJsonSchema.properties.illustration ? { illustration: scene } : {}),
+                    ...(modelRequest.generationConfig.responseJsonSchema.properties.illustration ? { illustration: scene, imageBrief } : {}),
                     memes: candidates,
                   }),
                 },
@@ -80,25 +90,36 @@ try {
         ],
       });
     });
+    const responseBody = await res.json();
+    // Inject an invalid optional image after the Worker, to exercise client decode fallback.
+    if (corruptWireImage && responseBody.sceneImage) responseBody.sceneImage = 'data:image/jpeg;base64,QUJD';
     await route.fulfill({
       status: res.status,
       headers: Object.fromEntries(res.headers),
-      body: await res.text(),
+      body: JSON.stringify(responseBody),
     });
   });
   await page.goto(base);
   await page.waitForSelector('#picks .template-card');
+  modelImage = await page.evaluate(() => {
+    const c = document.createElement('canvas'); c.width = c.height = 96;
+    const g = c.getContext('2d'); g.fillStyle = '#de923e'; g.fillRect(0, 0, 96, 96);
+    g.fillStyle = '#203753'; g.fillRect(17, 9, 51, 73);
+    return c.toDataURL('image/jpeg', 0.85);
+  });
   await page.locator('#prompt').fill('대학생의 과제');
   await page.locator('#generate').click();
+  assert.match(await page.locator('#modal-body').innerText(), /장면 설명.*Cloudflare.*이미지 생성 모델/s);
   await page.getByRole('button', { name: '기기에서만 추천' }).click();
   await page.waitForSelector('.result-card:nth-child(5) canvas');
-  assert.equal(calls, 0);
+  assert.equal(calls + rasterCalls, 0);
   assert.equal(await page.locator('#results .mode-label').innerText(), '규칙 기반 추천');
   await page.locator('#generate').click();
   await page.getByRole('button', { name: '동의하고 생성' }).click();
   await page.waitForSelector('#results .mode-label.online');
   assert.equal(calls, 1);
-  assert.match(await page.locator('.result-note').innerText(), /입력한 상황으로 그린 그림/);
+  assert.equal(rasterCalls, 1);
+  assert.match(await page.locator('.result-note').innerText(), /Cloudflare 이미지 모델/);
   assert.deepEqual(
     await page.locator('.result-card h3').allTextContents(),
     candidates.map((m) => m.title),
@@ -136,33 +157,48 @@ try {
   const before = await draft();
   assert.equal(before.generationMode, 'ai');
   assert.equal(before.title, candidates[0].title);
-  const renderedScene = await page.evaluate(async (data) => (await import('./js/illustration.js')).renderIllustration(data), scene);
-  assert.equal(before.images[0].src === renderedScene, true, '새 그림이 재생성과 편집기에 유지되어야 합니다.');
+  assert.equal(rasterCalls, 1, '자막 재생성은 같은 이미지를 재사용해야 합니다.');
+  assert.equal(before.images[0].src, modelImage, '생성 모델 JPEG의 바이트를 편집기까지 유지해야 합니다.');
+  assert.equal(before.images[0].fit, 'contain');
   assert.equal(before.background, scene.background);
   assert.ok(before.elements.some((l) => l.text === '추가 자막'));
   assert.ok(before.elements.some((l) => l.type === 'bubble' && l.text === '테스트 말풍선'));
   assert.ok(before.elements.some((l) => l.type === 'sticker'));
   assert.equal(before.filter, 'cool');
+  await page.reload();
+  await page.waitForSelector('.ed-head-tools .ed-primary:enabled');
+  assert.equal((await draft()).images[0].src, modelImage, '새로고침 뒤에도 생성한 JPEG가 남아야 합니다.');
   await page.locator('[data-nav=home]').click();
   // An uploaded PNG remains the source image; the app requests captions only.
   await page.locator('#photo').setInputFiles({ name: 'drawing.png', mimeType: 'image/png', buffer: pixels });
   await page.waitForSelector('#photos img');
   await page.locator('#generate').click();
+  await page.getByRole('button', { name: '동의하고 생성' }).click();
   await page.waitForFunction(() => !document.getElementById('generate').disabled && document.querySelector('.result-note')?.textContent.includes('올린 사진'));
   assert.deepEqual(requestModes, [
-    { drawing: true, photo: false }, { drawing: false, photo: false }, { drawing: false, photo: true },
+    { drawing: true, raster: true, photo: false }, { drawing: false, raster: false, photo: false },
+    { drawing: false, raster: false, photo: true },
   ]);
+  assert.equal(rasterCalls, 1);
   await page.locator('#photos button').click();
+  await page.locator('#prompt').fill('새로운 과제 장면');
+  corruptWireImage = true;
+  await page.locator('#generate').click();
+  await page.waitForFunction(() => !document.getElementById('generate').disabled && document.querySelector('.result-note')?.textContent.includes('간단한 일러스트'));
+  assert.equal(await page.locator('#results .mode-label').innerText(), 'Gemini 생성');
+  assert.equal(await page.locator('.result-card canvas').count(), 5);
+  assert.equal(rasterCalls, 2);
+  corruptWireImage = false;
   quotaExceeded = true;
   await page.locator('#generate').click();
   await page.waitForFunction(
     () => document.querySelector('#results .mode-label')?.textContent === '규칙 기반 추천',
   );
-  assert.equal(calls, 4);
+  assert.equal(calls, 5);
   assert.match(await page.locator('.result-note').innerText(), /한도/);
   assert.deepEqual(await draft(), before);
   console.log(
-    'PASS: real app consent, 5 structured result canvases, pixel-identical PNG download, selected-card regeneration, applied editor properties, 429 fallback and preservation of the saved draft. Model uses a local test fixture.',
+    'PASS: consent; fresh square raster and 5 result canvases; pixel-identical PNG; caption regeneration and draft reload reuse the JPEG; photo excludes the image model; invalid raster keeps Gemini captions with vector fallback; 429 preserves the draft. Provider calls use fixtures.',
   );
 } finally {
   await browser.close();

@@ -1,4 +1,4 @@
-import { createProject, renderProject, downloadProject, readImage, makeImage, STYLES } from './render.js';
+import { createProject, renderProject, downloadProject, readImage, loadImage, makeImage, STYLES } from './render.js';
 import { mountEditor } from './editor.js';
 import { composeAIRecommendation } from './recommendation-layout.js';
 import { CATEGORIES, CHARACTERS, TEMPLATES } from './catalog.js';
@@ -222,7 +222,7 @@ async function openProject(p, id = null) {
   if (location.hash === '#editor') await route();
   else location.hash = 'editor';
 }
-function projectFrom(m, input = [], mode = 'manual', { isPhoto = input.length > 0, background } = {}) {
+function projectFrom(m, input = [], mode = 'manual', { isPhoto = input.length > 0, background, imageRatio } = {}) {
   const p = createProject({ ...m, image: input[0], generationMode: mode });
   if (input.length > 1) p.images.push(...input.slice(1).map(makeImage));
   if (!input.length) p.background = CHARACTERS.find((c) => c.id === m.baseImageId)?.color || p.background;
@@ -230,7 +230,7 @@ function projectFrom(m, input = [], mode = 'manual', { isPhoto = input.length > 
   if (typeof background === 'string' && /^#[0-9a-f]{6}$/i.test(background)) p.background = background;
   if (Array.isArray(m.recommendationTags)) p.recommendationTags = m.recommendationTags.slice(0, 24);
   return mode === 'ai' || (!isPhoto && background)
-    ? composeAIRecommendation(p, m, { isPhoto })
+    ? composeAIRecommendation(p, m, { isPhoto, imageRatio })
     : p;
 }
 async function saveEdited(p) {
@@ -368,7 +368,7 @@ async function consent() {
   if (consented) return true;
   const agree = await decision(
     'Gemini로 밈을 만들까요?',
-    '입력한 문구와 첫 번째 사진의 축소본을 Google Gemini로 전송합니다. 무료 서비스에서는 입력과 결과가 제품 개선 및 사람의 검토에 사용될 수 있으니 개인정보나 민감한 사진은 제외해 주세요. 자세한 약관은 하단 개인정보 안내에서 확인할 수 있습니다.',
+    '문구와 첫 번째 사진의 축소본을 Cloudflare Workers를 거쳐 Google Gemini로 보냅니다. 사진 없이 새 그림을 만들 때는 Gemini가 작성한 장면 설명을 Cloudflare의 이미지 생성 모델에도 보낼 수 있습니다. 무료 Gemini 서비스의 입력과 결과는 제품 개선과 사람의 검토에 사용될 수 있으므로 개인정보나 민감한 사진은 제외해 주세요.',
     [
       [false, '기기에서만 추천'],
       [true, '동의하고 생성', 'primary'],
@@ -457,6 +457,23 @@ async function recommendPost(project) {
     job = null;
   }
 }
+async function sceneFromResult(result) {
+  const src = result.sceneImage;
+  const background = result.illustration?.background;
+  if (typeof src === 'string' && src.length <= 4 * Math.ceil((4 * 1024 * 1024) / 3) + 32 &&
+      /^data:image\/(?:jpeg|png);base64,/.test(src)) {
+    try {
+      const image = await loadImage(src);
+      if (Math.max(image.naturalWidth, image.naturalHeight) <= 4096 && image.naturalWidth * image.naturalHeight <= 8_000_000) {
+        return { image: src, imageRatio: image.naturalWidth / image.naturalHeight, background, kind: 'raster' };
+      }
+    } catch {
+      // A damaged optional raster must not discard the captions or the validated illustration.
+    }
+  }
+  if (!result.illustration) throw new Error('상황에 맞는 그림을 받지 못했습니다.');
+  return { image: renderIllustration(result.illustration), background, imageRatio: 4 / 3, kind: 'illustration' };
+}
 async function generate(opts = {}) {
   if (job || uploadBusy) return;
   const input = opts.input || getInputs(),
@@ -499,18 +516,13 @@ async function generate(opts = {}) {
                 instruction,
                 previous,
                 includeIllustration: drawScene,
+                useImageModel: drawScene,
                 consent: true,
                 turnstileToken: token,
               },
               { signal: controller.signal },
             );
-            if (drawScene) {
-              if (!result.illustration) throw new Error('상황에 맞는 그림을 받지 못했습니다.');
-              scene = {
-                image: renderIllustration(result.illustration),
-                background: result.illustration.background,
-              };
-            }
+            if (drawScene) scene = await sceneFromResult(result);
             batch = result;
             mode = 'ai';
           } catch (e) {
@@ -531,7 +543,7 @@ async function generate(opts = {}) {
     const next = batch.memes.map((m) => ({
       m,
       p: scene
-        ? projectFrom(m, [scene.image], mode, { isPhoto: false, background: scene.background })
+        ? projectFrom(m, [scene.image], mode, { isPhoto: false, background: scene.background, imageRatio: scene.imageRatio })
         : projectFrom(m, input.images, mode),
     }));
     await showResults(next, mode, reason, input, scene, controller.signal);
@@ -645,7 +657,9 @@ async function showResults(items, mode, reason, input, scene, signal) {
     ),
   );
   const imageNote = scene
-    ? '입력한 상황으로 그린 그림에 다섯 가지 자막을 붙였습니다.'
+    ? scene.kind === 'raster'
+      ? 'Cloudflare 이미지 모델로 만든 장면에 다섯 가지 자막을 붙였습니다.'
+      : 'Gemini가 구성한 간단한 일러스트에 다섯 가지 자막을 붙였습니다.'
     : input.images.length
       ? '올린 사진에 자막을 붙였습니다.'
       : '기기에 저장된 기본 일러스트를 사용했습니다.';
@@ -667,7 +681,7 @@ function randomMeme() {
 function info() {
   const list = el('ol', 'info-list');
   for (const text of [
-    '상황을 적으면 Gemini가 그 장면을 그립니다. 내 사진으로 만들려면 사진도 올리세요.',
+    '상황을 적으면 그에 맞는 그림과 자막을 만듭니다. 내 사진으로 만들려면 사진도 올리세요.',
     '생성 버튼을 누르면 시안 5개가 나옵니다. AI가 연결되어 있으면 외부 전송 여부를 먼저 선택합니다.',
     '시안을 편집기로 열어 자막을 끌어 옮기고 필터나 스티커를 추가하세요.',
     '화면 비율을 선택해 PNG·JPEG로 다운로드하세요. 내 작업에 저장하거나 JSON으로 백업할 수 있습니다.',
@@ -680,6 +694,7 @@ function privacy() {
   for (const text of [
     '이미지 편집과 규칙 기반 추천은 브라우저 안에서 처리합니다. 임시 작업과 템플릿은 이 기기의 IndexedDB에 보관합니다.',
     '동의 후 AI 생성을 실행하면 문구와 위치 메타데이터를 제거한 첫 번째 사진의 축소본이 Cloudflare Workers를 거쳐 Google Gemini로 전송됩니다.',
+    '사진 없이 새 장면을 요청하면 Gemini가 작성한 장면 설명을 Cloudflare 이미지 생성 모델에 보낼 수 있습니다. 해당 모델을 이용할 수 없으면 Gemini의 일러스트를 표시합니다.',
     '무료 Gemini 서비스는 입력과 출력을 서비스 개선에 이용할 수 있으며 사람이 검토할 수 있습니다. 민감한 정보는 제외해 주세요.',
     '직접 만든 기본 일러스트와 SIL OFL 글꼴을 사용합니다. 업로드하는 사진의 이용 권한을 확인해 주세요.',
   ])

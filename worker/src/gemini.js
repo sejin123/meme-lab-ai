@@ -40,7 +40,7 @@ export async function callGemini(env, input, signal, fetcher = fetch, timeout = 
             maxOutputTokens: 8000,
             responseMimeType: 'application/json',
             responseJsonSchema: draw ? illustratedResponseSchema : responseSchema,
-            thinkingConfig: { thinkingLevel: 'MINIMAL' },
+            thinkingConfig: { thinkingLevel: draw ? 'LOW' : 'MINIMAL' },
           },
           safetySettings: [
             'HARM_CATEGORY_HARASSMENT',
@@ -76,6 +76,7 @@ export async function callGemini(env, input, signal, fetcher = fetch, timeout = 
           .join(''),
       ),
       draw,
+      draw && input.useImageModel === true && typeof env.SCENE_AI?.run === 'function',
     );
     for (const meme of result.memes) {
       meme.aspectRatio = aspectRatio;

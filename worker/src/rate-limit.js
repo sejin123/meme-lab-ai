@@ -62,6 +62,22 @@ export function reserve(storage, env, actor, requestId, now = Date.now()) {
   });
 }
 
+export function reserveScene(storage, env, now = Date.now()) {
+  const max = policyNumber(env.SCENE_DAILY_LIMIT, 1, 100);
+  if (!max) return false;
+  const day = new Date(now).toISOString().slice(0, 10);
+  // This single SQLite statement also rolls over the shared allowance at midnight UTC.
+  const rows = storage.sql.exec(
+    `INSERT INTO scene_daily(id, day, total) VALUES(1, ?, 1)
+     ON CONFLICT(id) DO UPDATE SET day=excluded.day,
+       total=CASE WHEN day=excluded.day THEN total+1 ELSE 1 END
+     WHERE day<>excluded.day OR total<?
+     RETURNING total`,
+    day, max,
+  );
+  return Array.from(rows).length === 1;
+}
+
 // A plain fetch-based Durable Object keeps its public Worker interface separate.
 export class Quota {
   constructor(state, env) {
@@ -70,8 +86,13 @@ export class Quota {
     state.storage.sql.exec(`CREATE TABLE IF NOT EXISTS requests
       (day TEXT NOT NULL,actor TEXT NOT NULL,request_id TEXT NOT NULL,arrived INTEGER NOT NULL,
        PRIMARY KEY(day,actor,request_id))`);
+    state.storage.sql.exec(`CREATE TABLE IF NOT EXISTS scene_daily
+      (id INTEGER PRIMARY KEY CHECK(id=1), day TEXT NOT NULL, total INTEGER NOT NULL)`);
   }
   async fetch(request) {
+    if (new URL(request.url).pathname === '/scene') {
+      return new Response(null, { status: reserveScene(this.storage, this.env) ? 204 : 429 });
+    }
     const { actor, requestId } = await request.json();
     const error = reserve(this.storage, this.env, actor, requestId);
     // Schedule one purge even when no one uses the service tomorrow.

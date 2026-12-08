@@ -121,6 +121,9 @@ export function validateRequest(body) {
   }
   if (body.includeIllustration !== undefined && typeof body.includeIllustration !== 'boolean')
     bad('그림 생성 옵션을 확인해 주세요.');
+  if (body.useImageModel !== undefined && typeof body.useImageModel !== 'boolean')
+    bad('이미지 모델 사용 옵션을 확인해 주세요.');
+  const includeIllustration = !image && (body.includeIllustration ?? !previous);
   return {
     requestId: body.requestId,
     text,
@@ -128,7 +131,8 @@ export function validateRequest(body) {
     intensity,
     instruction,
     previous,
-    includeIllustration: !image && (body.includeIllustration ?? !previous),
+    includeIllustration,
+    useImageModel: includeIllustration && body.useImageModel === true,
     category: pick(body.category, categories, '자동 선택'),
     humor: pick(body.humor, humorStyles, '공감형'),
     aspectRatio: pick(body.aspectRatio, ids.aspectRatio, '1:1'),
@@ -186,7 +190,7 @@ export function normalizeMeme(m) {
     reason,
   };
 }
-export function normalizeResponse(raw, includeIllustration = false) {
+export function normalizeResponse(raw, includeIllustration = false, allowBriefOnly = false) {
   if (!object(raw) || !object(raw.analysis) || !Array.isArray(raw.memes) || raw.memes.length !== 5)
     upstream();
   const memes = raw.memes.map(normalizeMeme);
@@ -203,11 +207,23 @@ export function normalizeResponse(raw, includeIllustration = false) {
     memes,
     generationMode: 'ai',
   };
+  // Internal scene description for a text-to-image provider, independent of the vector geometry.
+  // Old responses can use the original illustration when no usable brief is available.
+  if (typeof raw.imageBrief === 'string' && raw.imageBrief.length <= 1200) {
+    const brief = raw.imageBrief.replace(/\s+/g, ' ').trim();
+    if (
+      brief.length >= 80 &&
+      !/[\u0000-\u001f\u007f<>@]|(?:https?:\/\/|www\.)/i.test(brief) &&
+      /^[\p{Script=Latin}\p{Script=Common}\p{M}]+$/u.test(brief) &&
+      (brief.match(/[a-z]+/gi)?.length ?? 0) >= 12
+    ) result.imageBrief = brief;
+  }
   if (includeIllustration) {
     try {
       result.illustration = validateIllustration(raw.illustration);
     } catch {
-      throw new ApiError(502, '상황에 맞는 그림을 완성하지 못했습니다. 기기 내 추천을 사용할 수 있습니다.');
+      if (!allowBriefOnly || !result.imageBrief)
+        throw new ApiError(502, '상황에 맞는 그림을 완성하지 못했습니다. 기기 내 추천을 사용할 수 있습니다.');
     }
   }
   return result;
