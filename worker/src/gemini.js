@@ -1,4 +1,4 @@
-import { responseSchema, systemPrompt } from './prompt.js';
+import { drawingPrompt, illustratedResponseSchema, responseSchema, systemPrompt } from './prompt.js';
 import { ApiError, normalizeResponse } from './validation.js';
 
 const copyKeys = ['title', 'topText', 'bottomText', 'extraTexts', 'speechBubbles', 'caption', 'hashtags'];
@@ -19,6 +19,7 @@ export async function callGemini(env, input, signal, fetcher = fetch, timeout = 
   const timer = AbortSignal.timeout(timeout);
   const requestSignal = signal ? AbortSignal.any([signal, timer]) : timer;
   const { image, text, humor, category, intensity, aspectRatio, instruction, previous } = input;
+  const draw = !image && (input.includeIllustration ?? !previous);
   const parts = [
     { text: JSON.stringify({ text, humor, category, intensity, aspectRatio, instruction, previous }) },
   ];
@@ -32,13 +33,13 @@ export async function callGemini(env, input, signal, fetcher = fetch, timeout = 
         redirect: 'manual',
         signal: requestSignal,
         body: JSON.stringify({
-          systemInstruction: { parts: [{ text: systemPrompt }] },
+          systemInstruction: { parts: [{ text: draw ? systemPrompt + '\n' + drawingPrompt : systemPrompt }] },
           contents: [{ role: 'user', parts }],
           generationConfig: {
             candidateCount: 1,
             maxOutputTokens: 8000,
             responseMimeType: 'application/json',
-            responseJsonSchema: responseSchema,
+            responseJsonSchema: draw ? illustratedResponseSchema : responseSchema,
             thinkingConfig: { thinkingLevel: 'MINIMAL' },
           },
           safetySettings: [
@@ -69,6 +70,7 @@ export async function callGemini(env, input, signal, fetcher = fetch, timeout = 
           .map((p) => p.text ?? '')
           .join(''),
       ),
+      draw,
     );
     for (const meme of result.memes) {
       meme.aspectRatio = aspectRatio;

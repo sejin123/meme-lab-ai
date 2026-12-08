@@ -1,4 +1,5 @@
 import { ids, categories, humorStyles, instructions } from './prompt.js';
+import { validateIllustration } from '../../js/scene-art.js';
 
 export class ApiError extends Error {
   constructor(status, message) {
@@ -118,6 +119,8 @@ export function validateRequest(body) {
       bad('이전 시안 데이터를 확인해 주세요.');
     }
   }
+  if (body.includeIllustration !== undefined && typeof body.includeIllustration !== 'boolean')
+    bad('그림 생성 옵션을 확인해 주세요.');
   return {
     requestId: body.requestId,
     text,
@@ -125,6 +128,7 @@ export function validateRequest(body) {
     intensity,
     instruction,
     previous,
+    includeIllustration: !image && (body.includeIllustration ?? !previous),
     category: pick(body.category, categories, '자동 선택'),
     humor: pick(body.humor, humorStyles, '공감형'),
     aspectRatio: pick(body.aspectRatio, ids.aspectRatio, '1:1'),
@@ -182,7 +186,7 @@ export function normalizeMeme(m) {
     reason,
   };
 }
-export function normalizeResponse(raw) {
+export function normalizeResponse(raw, includeIllustration = false) {
   if (!object(raw) || !object(raw.analysis) || !Array.isArray(raw.memes) || raw.memes.length !== 5)
     upstream();
   const memes = raw.memes.map(normalizeMeme);
@@ -190,7 +194,7 @@ export function normalizeResponse(raw) {
     [m.style, m.topText, m.bottomText, ...m.extraTexts, ...m.speechBubbles].join('\u001f'),
   );
   if (new Set(signatures).size !== 5) upstream();
-  return {
+  const result = {
     analysis: {
       category: safeEnum(raw.analysis.category, 'category', 'daily'),
       scene: plain(raw.analysis.scene, 320),
@@ -199,4 +203,12 @@ export function normalizeResponse(raw) {
     memes,
     generationMode: 'ai',
   };
+  if (includeIllustration) {
+    try {
+      result.illustration = validateIllustration(raw.illustration);
+    } catch {
+      throw new ApiError(502, '상황에 맞는 그림을 완성하지 못했습니다. 기기 내 추천을 사용할 수 있습니다.');
+    }
+  }
+  return result;
 }

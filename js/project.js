@@ -116,6 +116,7 @@ export const imageSourceOk = (s) =>
 export const makeImage = (src = 'original-01') => ({
   id: uid(),
   src,
+  fit: ART_IDS.includes(src) ? 'contain' : 'cover',
   x: 0.5,
   y: 0.5,
   scale: 1,
@@ -356,6 +357,7 @@ export function validateProject(p) {
     ensureKeys(im, [
       'id',
       'src',
+      'fit',
       'x',
       'y',
       'scale',
@@ -368,6 +370,7 @@ export function validateProject(p) {
     ]);
     checkId(im.id, ids);
     if (!imageSourceOk(im.src)) fail();
+    if (im.fit !== undefined && !['contain', 'cover'].includes(im.fit)) fail();
     for (const k of ['x', 'y', 'opacity', 'cropX', 'cropY']) checkNum(im[k], 0, 1);
     checkNum(im.scale, 0.1, 5);
     checkNum(im.rotation, -180, 180);
@@ -398,12 +401,14 @@ export function validateProject(p) {
       'align',
       'spacing',
       'lineHeight',
+      'lineBreak',
       'tail',
     ]);
     checkId(l.id, ids);
     const kindSet = { sticker: STICKERS, highlight: HIGHLIGHTS, bubble: BUBBLES };
     if (l.type !== 'text' && (!valid(kindSet, l.type) || !valid(kindSet[l.type], l.kind))) fail();
     checkText(l.kind, 30);
+    if (l.lineBreak !== undefined && l.lineBreak !== 'words') fail();
     checkText(l.text, 1000);
     for (const k of ['x', 'y', 'opacity']) checkNum(l[k], 0, 1);
     for (const k of ['w', 'h']) checkNum(l[k], 0.02, 1);

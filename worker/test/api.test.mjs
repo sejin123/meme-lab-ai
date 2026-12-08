@@ -76,6 +76,14 @@ function upstream(raw) {
 const analysis = { scene: '검증용 장면', visualMood: '검증용 색감', category: 'student' };
 const fixture = {
   analysis,
+  illustration: {
+    background: '#FFF7DF',
+    paths: [
+      { d: 'M0 280 H480 V360 H0 Z', fill: '#CEBB9A', stroke: 'none', strokeWidth: 0 },
+      { d: 'M140 150 q60 -40 100 0 t80 0 v95 h-180 z', fill: '#A9D6B4', stroke: '#252129', strokeWidth: 3 },
+      { d: 'M175 165 A12 8 0 0 1 199 165', fill: 'none', stroke: '#252129', strokeWidth: 4 },
+    ],
+  },
   memes: ['classic', 'pov', 'variety', 'thought', 'reaction'].map((style, i) => ({
     title: '검증' + i,
     topText: '위' + i,
@@ -175,6 +183,7 @@ test('text-only, image-only and combined payloads each generate one structured r
       const payload = JSON.parse(init.body);
       assert.equal(payload.generationConfig.responseMimeType, 'application/json');
       assert.equal(payload.generationConfig.responseJsonSchema.properties.memes.minItems, 5);
+      assert.equal(payload.generationConfig.responseJsonSchema.required.includes('illustration'), !spec.image);
       assert.equal(JSON.parse(payload.contents[0].parts[0].text).text, spec.text);
       assert.equal(payload.contents[0].parts.length, spec.image ? 2 : 1);
       if (spec.image) assert.deepEqual(payload.contents[0].parts[1].inlineData, image);
@@ -185,8 +194,30 @@ test('text-only, image-only and combined payloads each generate one structured r
     const result = await res.json();
     assert.equal(result.memes.length, 5);
     assert.equal(result.generationMode, 'ai');
+    assert.deepEqual(result.illustration, spec.image ? undefined : fixture.illustration);
     db.close();
   }
+});
+test('drawing requests validate the option, omit raw XML, and fail atomically on invalid model art', async () => {
+  assert.throws(() => validateRequest({ ...defaultInput, includeIllustration: 'true' }), { status: 400 });
+  const previous = fixture.memes[0];
+  const draw = (spec) => validateRequest({ ...defaultInput, ...spec }).includeIllustration;
+  assert.equal(draw({ previous }), false);
+  assert.equal(draw({ previous, includeIllustration: true }), true);
+  assert.equal(draw({ image, includeIllustration: true }), false);
+  assert.equal(draw({ includeIllustration: false }), false);
+  const { env, db } = setup();
+  for (const art of [null, '<svg/>', { ...fixture.illustration, paths: [
+    ...fixture.illustration.paths, { d: 'M0 0L8 8', fill: 'url(https://invalid.example)', stroke: 'none', strokeWidth: 0 },
+  ] }]) {
+    let calls = 0;
+    await assert.rejects(callGemini(env, validateRequest(defaultInput), undefined, () => {
+      calls++;
+      return upstream({ ...fixture, illustration: art });
+    }), { status: 502 });
+    assert.equal(calls, 1);
+  }
+  db.close();
 });
 test('image size, metadata and dimension checks reject changed JPEG', () => {
   const bytes = Buffer.from(image.data, 'base64');
@@ -263,13 +294,17 @@ test('regeneration preserves the selected copy or design', async () => {
     const { env, db } = setup(),
       previous = { ...fixture.memes[0], topText: '고정 문구', filter: 'cool' };
     const res = await handle(request({ ...defaultInput, instruction, previous }), env, (_url, req) => {
-      const payload = JSON.parse(JSON.parse(req.body).contents[0].parts[0].text);
+      const apiRequest = JSON.parse(req.body);
+      assert.equal(apiRequest.generationConfig.responseJsonSchema.required.includes('illustration'), false);
+      const payload = JSON.parse(apiRequest.contents[0].parts[0].text);
       assert.equal(payload.previous.topText, '고정 문구');
       assert.equal(payload.instruction, instruction);
       return upstream(fixture);
     });
     assert.equal(res.status, 200);
-    const memes = (await res.json()).memes;
+    const result = await res.json();
+    assert.equal(result.illustration, undefined);
+    const memes = result.memes;
     assert.ok(
       memes.every((m) =>
         instruction === '문구만 다시 생성' ? m.filter === 'cool' : m.topText === '고정 문구',

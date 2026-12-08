@@ -44,6 +44,25 @@ function wrap(ctx, text, width, maxLines = 100) {
   }
   return lines;
 }
+function wrapWords(ctx, text, width) {
+  const lines = [];
+  for (const paragraph of text.split('\n')) {
+    let row = '';
+    for (const word of paragraph.trim().split(/\s+/)) {
+      const candidate = row ? row + ' ' + word : word;
+      if (ctx.measureText(candidate).width <= width) {
+        row = candidate;
+        continue;
+      }
+      if (row) lines.push(row);
+      const pieces = wrap(ctx, word, width);
+      row = pieces.pop() || '';
+      lines.push(...pieces);
+    }
+    lines.push(row);
+  }
+  return lines;
+}
 function round(ctx, x, y, w, h, r) {
   ctx.beginPath();
   ctx.roundRect(x, y, w, h, Math.min(r, w / 2, h / 2));
@@ -56,7 +75,7 @@ function textBlock(ctx, l, w, h, unit) {
   function arrange(size) {
     ctx.font = l.weight + ' ' + size + 'px ' + fonts[l.font];
     if ('letterSpacing' in ctx) ctx.letterSpacing = l.spacing * unit + 'px';
-    const lines = wrap(ctx, l.text, avail);
+    const lines = l.lineBreak === 'words' ? wrapWords(ctx, l.text, avail) : wrap(ctx, l.text, avail);
     return { size, lines, dh: size * l.lineHeight };
   }
   let lo = 1,
@@ -152,7 +171,8 @@ function drawSlot(ctx, im, src, slot, W, H) {
     origH = src.naturalHeight || src.height;
   const sw = origW * im.cropW,
     sh = origH * im.cropH;
-  const fit = ART_IDS.includes(im.src) ? Math.min(w / sw, h / sh) : Math.max(w / sw, h / sh);
+  const contain = im.fit ? im.fit === 'contain' : ART_IDS.includes(im.src);
+  const fit = contain ? Math.min(w / sw, h / sh) : Math.max(w / sw, h / sh);
   const scale = fit * im.scale;
   ctx.save();
   ctx.beginPath();

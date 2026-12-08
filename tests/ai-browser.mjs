@@ -29,23 +29,37 @@ const candidates = TEMPLATES.slice(0, 5).map((m, i) => ({
   stickers: ['eyes'],
   highlights: ['circle'],
 }));
+const scene = {
+  background: '#FFEDC4',
+  paths: [
+    { d: 'M95 240 L300 258 L360 215 L150 200 Z', fill: '#F4B842', stroke: '#36281E', strokeWidth: 4 },
+    { d: 'M117 226 L296 239 L342 201 L161 189 Z', fill: '#FFFDF9', stroke: '#36281E', strokeWidth: 4 },
+    { d: 'M212 182 L299 101 L309 110 L224 194 Z', fill: '#F3785C', stroke: '#36281E', strokeWidth: 3 },
+  ],
+};
 let calls = 0,
   quotaExceeded = false,
   prev = null;
+const requestModes = [];
 try {
   await page.route('**/js/config.js', (r) =>
     r.fulfill({ contentType: 'text/javascript', body: 'export const WORKER_URL=' + JSON.stringify(origin) }),
   );
   await page.route('**/api/**', async (route) => {
-    const req = route.request(),
-      request = new Request(req.url(), {
-        method: req.method(),
-        headers: await req.allHeaders(),
-        body: req.postData() || undefined,
-      });
+    const req = route.request();
+    if (req.method() === 'POST') {
+      const payload = req.postDataJSON();
+      requestModes.push({ drawing: payload.includeIllustration, photo: Boolean(payload.image) });
+    }
+    const request = new Request(req.url(), {
+      method: req.method(),
+      headers: await req.allHeaders(),
+      body: req.postData() || undefined,
+    });
     const res = await handle(request, env, async (_url, init) => {
       calls++;
-      prev = JSON.parse(JSON.parse(init.body).contents[0].parts[0].text).previous;
+      const modelRequest = JSON.parse(init.body);
+      prev = JSON.parse(modelRequest.contents[0].parts[0].text).previous;
       if (quotaExceeded) return new Response('', { status: 429 });
       return Response.json({
         candidates: [
@@ -56,6 +70,7 @@ try {
                 {
                   text: JSON.stringify({
                     analysis: { scene: '계약 검사', visualMood: '로컬 공급자 대역', category: 'student' },
+                    ...(modelRequest.generationConfig.responseJsonSchema.properties.illustration ? { illustration: scene } : {}),
                     memes: candidates,
                   }),
                 },
@@ -83,6 +98,7 @@ try {
   await page.getByRole('button', { name: '동의하고 생성' }).click();
   await page.waitForSelector('#results .mode-label.online');
   assert.equal(calls, 1);
+  assert.match(await page.locator('.result-note').innerText(), /입력한 상황으로 그린 그림/);
   assert.deepEqual(
     await page.locator('.result-card h3').allTextContents(),
     candidates.map((m) => m.title),
@@ -109,6 +125,7 @@ try {
     return a.every((v, i) => v === b[i]);
   }, pixels.toString('base64'));
   assert.ok(match, '모든 합성 PNG 화소 일치');
+  await page.getByLabel('재생성 방식').selectOption('문구만 다시 생성');
   await page.getByRole('button', { name: '재생성', exact: true }).click();
   await page.waitForFunction(() => !document.getElementById('generate').disabled);
   assert.equal(calls, 2);
@@ -116,20 +133,32 @@ try {
   await card.getByRole('button', { name: '편집하기' }).click();
   await page.waitForSelector('.ed-canvas');
   const draft = () => page.evaluate(async () => (await import('./js/storage.js')).loadDraft());
-  let before = await draft();
+  const before = await draft();
   assert.equal(before.generationMode, 'ai');
   assert.equal(before.title, candidates[0].title);
+  const renderedScene = await page.evaluate(async (data) => (await import('./js/illustration.js')).renderIllustration(data), scene);
+  assert.equal(before.images[0].src === renderedScene, true, '새 그림이 재생성과 편집기에 유지되어야 합니다.');
+  assert.equal(before.background, scene.background);
   assert.ok(before.elements.some((l) => l.text === '추가 자막'));
   assert.ok(before.elements.some((l) => l.type === 'bubble' && l.text === '테스트 말풍선'));
   assert.ok(before.elements.some((l) => l.type === 'sticker'));
   assert.equal(before.filter, 'cool');
   await page.locator('[data-nav=home]').click();
+  // An uploaded PNG remains the source image; the app requests captions only.
+  await page.locator('#photo').setInputFiles({ name: 'drawing.png', mimeType: 'image/png', buffer: pixels });
+  await page.waitForSelector('#photos img');
+  await page.locator('#generate').click();
+  await page.waitForFunction(() => !document.getElementById('generate').disabled && document.querySelector('.result-note')?.textContent.includes('올린 사진'));
+  assert.deepEqual(requestModes, [
+    { drawing: true, photo: false }, { drawing: false, photo: false }, { drawing: false, photo: true },
+  ]);
+  await page.locator('#photos button').click();
   quotaExceeded = true;
   await page.locator('#generate').click();
   await page.waitForFunction(
     () => document.querySelector('#results .mode-label')?.textContent === '규칙 기반 추천',
   );
-  assert.equal(calls, 3);
+  assert.equal(calls, 4);
   assert.match(await page.locator('.result-note').innerText(), /한도/);
   assert.deepEqual(await draft(), before);
   console.log(

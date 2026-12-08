@@ -8,9 +8,9 @@ const origin = 'https://meme.example';
 let attempts = 0;
 const runtime = new Miniflare(
   convertV4MiniflareOptions({
-    modulesRoot: fileURLToPath(new URL('../src/', import.meta.url)),
-    modules: ['index', 'rate-limit', 'validation', 'prompt', 'gemini'].map((name) => {
-      const file = new URL('../src/' + name + '.js', import.meta.url);
+    modulesRoot: fileURLToPath(new URL('../../', import.meta.url)),
+    modules: ['../src/index', '../src/rate-limit', '../src/validation', '../src/prompt', '../src/gemini', '../../js/scene-art'].map((name) => {
+      const file = new URL(name + '.js', import.meta.url);
       return { type: 'ESModule', path: fileURLToPath(file), contents: readFileSync(file, 'utf8') };
     }),
     compatibilityDate: '2026-11-17',

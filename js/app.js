@@ -1,5 +1,6 @@
 import { createProject, renderProject, downloadProject, readImage, makeImage, STYLES } from './render.js';
 import { mountEditor } from './editor.js';
+import { composeAIRecommendation } from './recommendation-layout.js';
 import { CATEGORIES, CHARACTERS, TEMPLATES } from './catalog.js';
 import * as rules from './rules.js';
 import {
@@ -11,6 +12,7 @@ import {
   exportProject,
 } from './storage.js';
 import { generateMemes, getAIStatus, requestTurnstileToken } from './ai-client.js';
+import { renderIllustration } from './illustration.js';
 import { showPicks, showTemplates, showWorks } from './library.js';
 import {
   $,
@@ -64,8 +66,6 @@ let humor = loadPreference('humor', '공감형'),
   dirty = false;
 let status = { available: false },
   job = null,
-  results = [],
-  previousBatch = null,
   lastRandom = '',
   pageEpoch = 0,
   uploadBusy = false;
@@ -222,13 +222,16 @@ async function openProject(p, id = null) {
   if (location.hash === '#editor') await route();
   else location.hash = 'editor';
 }
-function projectFrom(m, input = [], mode = 'manual') {
+function projectFrom(m, input = [], mode = 'manual', { isPhoto = input.length > 0, background } = {}) {
   const p = createProject({ ...m, image: input[0], generationMode: mode });
   if (input.length > 1) p.images.push(...input.slice(1).map(makeImage));
   if (!input.length) p.background = CHARACTERS.find((c) => c.id === m.baseImageId)?.color || p.background;
   if (m.background && /^#[0-9a-f]{6}$/i.test(m.background)) p.background = m.background;
+  if (typeof background === 'string' && /^#[0-9a-f]{6}$/i.test(background)) p.background = background;
   if (Array.isArray(m.recommendationTags)) p.recommendationTags = m.recommendationTags.slice(0, 24);
-  return p;
+  return mode === 'ai' || (!isPhoto && background)
+    ? composeAIRecommendation(p, m, { isPhoto })
+    : p;
 }
 async function saveEdited(p) {
   const value = await nameDialog(p.title, Boolean(recordId));
@@ -409,7 +412,7 @@ async function recommendPost(project) {
         try {
           const token = await requestTurnstileToken(host, status.turnstileSiteKey, { signal });
           batch = await generateMemes(
-            { ...input, image: input.images[0], consent: true, turnstileToken: token },
+            { ...input, image: input.images[0], includeIllustration: false, consent: true, turnstileToken: token },
             { signal },
           );
           mode = 'Gemini 추천';
@@ -470,6 +473,7 @@ async function generate(opts = {}) {
   message();
   let mode = 'rules',
     reason = '',
+    scene = opts.scene,
     batch;
   try {
     if (!opts.local && $('source').value === 'auto') {
@@ -486,17 +490,28 @@ async function generate(opts = {}) {
             const token = await requestTurnstileToken(verify, status.turnstileSiteKey, {
               signal: controller.signal,
             });
-            batch = await generateMemes(
+            const drawScene = !input.images.length &&
+              (!scene || instruction === '다른 밈 만들기' || instruction === '랜덤 생성');
+            const result = await generateMemes(
               {
                 ...input,
                 image: input.images[0] || null,
                 instruction,
                 previous,
+                includeIllustration: drawScene,
                 consent: true,
                 turnstileToken: token,
               },
               { signal: controller.signal },
             );
+            if (drawScene) {
+              if (!result.illustration) throw new Error('상황에 맞는 그림을 받지 못했습니다.');
+              scene = {
+                image: renderIllustration(result.illustration),
+                background: result.illustration.background,
+              };
+            }
+            batch = result;
             mode = 'ai';
           } catch (e) {
             if (controller.signal.aborted) throw e;
@@ -513,11 +528,14 @@ async function generate(opts = {}) {
       batch = await rules.recommendOffline({ ...input, imageStats: stats, action: instruction, previous });
     }
     controller.signal.throwIfAborted();
-    const next = batch.memes.map((m) => ({ m, p: projectFrom(m, input.images, mode) }));
-    await showResults(next, mode, reason, input, controller.signal);
+    const next = batch.memes.map((m) => ({
+      m,
+      p: scene
+        ? projectFrom(m, [scene.image], mode, { isPhoto: false, background: scene.background })
+        : projectFrom(m, input.images, mode),
+    }));
+    await showResults(next, mode, reason, input, scene, controller.signal);
     controller.signal.throwIfAborted();
-    results = next;
-    previousBatch = structuredClone(input);
     $('results').scrollIntoView({
       behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
       block: 'start',
@@ -552,7 +570,7 @@ async function favorite(item, b) {
     b.disabled = false;
   }
 }
-async function showResults(items, mode, reason, input, signal) {
+async function showResults(items, mode, reason, input, scene, signal) {
   const header = el('header', 'section-head'),
     group = el('div', 'section-title');
   group.append(el('h2', null, '추천 밈 시안 5개'));
@@ -572,6 +590,7 @@ async function showResults(items, mode, reason, input, signal) {
       wrap = el('div', 'canvas-wrap'),
       canvas = el('canvas');
     canvas.role = 'img';
+    wrap.style.aspectRatio = p.canvasWidth + ' / ' + p.canvasHeight;
     canvas.setAttribute('aria-label', [m.title, m.topText, m.bottomText].filter(Boolean).join(' · '));
     wrap.append(canvas);
     const body = el('div', 'card-body'),
@@ -616,22 +635,21 @@ async function showResults(items, mode, reason, input, signal) {
       '재생성',
       () =>
         generate({
-          input: previousBatch || input,
-          previous: results[+target.value]?.m,
+          input,
+          previous: items[+target.value].m,
+          scene,
           instruction: action.value,
         }),
       'btn',
       'refresh',
     ),
   );
-  const note = el(
-    'p',
-    'result-note',
-    reason ||
-      (mode === 'ai'
-        ? '사진에 대한 상황 해석은 재미를 위한 가상 설정입니다.'
-        : '기기에 저장된 문구와 일러스트로 조합했습니다.'),
-  );
+  const imageNote = scene
+    ? '입력한 상황으로 그린 그림에 다섯 가지 자막을 붙였습니다.'
+    : input.images.length
+      ? '올린 사진에 자막을 붙였습니다.'
+      : '기기에 저장된 기본 일러스트를 사용했습니다.';
+  const note = el('p', 'result-note', [reason, imageNote].filter(Boolean).join(' '));
   signal.throwIfAborted();
   $('results').replaceChildren(header, note, grid, regen);
   $('results').hidden = false;
@@ -649,7 +667,7 @@ function randomMeme() {
 function info() {
   const list = el('ol', 'info-list');
   for (const text of [
-    '사진을 올리거나 상황을 적고 원하는 유머 스타일을 고르세요.',
+    '상황을 적으면 Gemini가 그 장면을 그립니다. 내 사진으로 만들려면 사진도 올리세요.',
     '생성 버튼을 누르면 시안 5개가 나옵니다. AI가 연결되어 있으면 외부 전송 여부를 먼저 선택합니다.',
     '시안을 편집기로 열어 자막을 끌어 옮기고 필터나 스티커를 추가하세요.',
     '화면 비율을 선택해 PNG·JPEG로 다운로드하세요. 내 작업에 저장하거나 JSON으로 백업할 수 있습니다.',
