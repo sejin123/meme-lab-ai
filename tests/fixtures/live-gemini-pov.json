@@ -1,0 +1,41 @@
+{
+  "title": "끝인 줄 알았지?",
+  "category": "monday",
+  "style": "pov",
+  "layout": "single",
+  "aspectRatio": "9:16",
+  "baseImageId": "original-02",
+  "topText": "내 인생은",
+  "bottomText": "회의의 연속인가",
+  "extraTexts": [
+    "오후 2시 회의 추가됨"
+  ],
+  "speechBubbles": [
+    "아... 왜 또..."
+  ],
+  "filter": "vintage",
+  "filterIntensity": 0.4,
+  "textColor": "#FFFFFF",
+  "strokeColor": "#000000",
+  "textPosition": {
+    "x": 0.5,
+    "y": 0.2
+  },
+  "stickers": [
+    "cry",
+    "sweat"
+  ],
+  "highlights": [
+    "rectangle"
+  ],
+  "caption": "월요일 아침의 배신. 분명 마지막 회의라고 했다. 근데 왜 또 온 거야? #직장인스타그램 #월요병 #회의지옥",
+  "hashtags": [
+    "직장인",
+    "월요병",
+    "회의",
+    "도비는자유가없어요",
+    "커피수혈시급",
+    "월요일"
+  ],
+  "reason": "마지막 회의를 마쳤다고 생각한 순간 쏟아지는 업무에 대한 직장인들의 깊은 공감을 유도함."
+}

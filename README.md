@@ -90,7 +90,7 @@ npx wrangler secret put GEMINI_API_KEY --env production
 
 ## 예제
 
-| 대학생 클래식 · 1:1 | 직장인 예능 · 4:5 | 규칙 기반 POV · 9:16 |
+| 대학생 클래식 · 1:1 | 직장인 예능 · 4:5 | Gemini POV · 9:16 |
 |---|---|---|
 | [PNG 열기](examples/meme-01.png) | [PNG 열기](examples/meme-02.png) | [PNG 열기](examples/meme-03.png) |
 

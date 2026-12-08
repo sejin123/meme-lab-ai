@@ -1,5 +1,13 @@
 # AI 연동 검증 기록
 
+## 공개 사이트 · 2026년 12월 8일
+
+로그인하지 않은 Chrome에서 공개 편집기의 **Gemini 연결됨**을 확인했습니다. 사진 없이 가상의 회의 상황을 입력하고 **동의하고 생성**을 눌렀습니다. 운영 Worker의 `POST /api/generate` 요청 1회가 HTTP 200과 `generationMode: "ai"`를 반환했습니다. 결과 화면에는 **Gemini 생성** 표시와 서로 다른 자막을 가진 시안 5개가 나타났습니다. [공개 편집기](https://sejin123.github.io/meme-lab-ai/)
+
+그중 POV 시안 **끝인 줄 알았지?**를 편집기로 열고 PNG로 저장했습니다. 파일은 1080 × 1920, 280,242바이트였으며 결과 카드와 편집기 Canvas 양쪽에서 다운로드 파일과 다른 픽셀은 0개였습니다. 사진 전송과 재생성은 이번 운영 검사에서 실행하지 않았습니다. [다운로드한 PNG](../examples/meme-03.png)
+
+## 로컬 검사 · 2026년 12월 7일
+
 2026년 12월 7일 Windows에서 Node.js 24.22.3, Wrangler 4.171.1, 로컬 workerd/SQLite, 헤드리스 Chrome을 사용했습니다. 실제 Gemini API 키가 없었고 `wrangler whoami`는 미인증을 반환했습니다. 아래의 공급자 대역은 테스트 파일에서만 사용합니다.
 
 | 과제 검사 | 실행한 결과 |
@@ -27,7 +35,7 @@ node test/browser.mjs
 npx wrangler deploy --dry-run
 ```
 
-개발 서버를 켜고 프로젝트 루트에서 `node tests/ai-browser.mjs`를 실행하면 앱 UI와 Worker 사이의 성공 및 429 전환을 재현합니다. 13개 Node 시험 그룹, workerd 통합 검사, Chrome 전송 검사, 브라우저 앱 통합 검사, 배포 번들 및 바인딩 dry run이 통과했습니다. 실제 Cloudflare 배포와 실제 Gemini 응답은 미검증입니다.
+개발 서버를 켜고 프로젝트 루트에서 `node tests/ai-browser.mjs`를 실행하면 앱 UI와 Worker 사이의 성공 및 429 전환을 재현합니다. 13개 Node 시험 그룹, workerd 통합 검사, Chrome 전송 검사, 브라우저 앱 통합 검사, 배포 번들 및 바인딩 dry run이 통과했습니다.
 
 ## 재현 후 고친 결함
 
