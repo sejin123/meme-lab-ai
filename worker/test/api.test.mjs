@@ -182,8 +182,14 @@ test('text-only, image-only and combined payloads each generate one structured r
       assert.equal(init.headers['x-goog-api-key'], 'unit-only');
       const payload = JSON.parse(init.body);
       assert.equal(payload.generationConfig.responseMimeType, 'application/json');
-      assert.equal(payload.generationConfig.responseJsonSchema.properties.memes.minItems, 5);
-      assert.equal(payload.generationConfig.responseJsonSchema.required.includes('illustration'), !spec.image);
+      const schema = payload.generationConfig.responseJsonSchema;
+      assert.equal(schema.required.includes('illustration'), !spec.image);
+      if (spec.image) assert.equal(schema.properties.memes.minItems, 5);
+      else {
+        assert.doesNotMatch(JSON.stringify(schema), /"(minItems|maxItems|enum|minimum|maximum)":/);
+        assert.deepEqual(schema.properties.illustration.properties.paths.items.required, ['d', 'fill', 'stroke', 'strokeWidth']);
+        assert.deepEqual(Object.keys(schema.properties.memes.items.properties).sort(), Object.keys(fixture.memes[0]).sort());
+      }
       assert.equal(JSON.parse(payload.contents[0].parts[0].text).text, spec.text);
       assert.equal(payload.contents[0].parts.length, spec.image ? 2 : 1);
       if (spec.image) assert.deepEqual(payload.contents[0].parts[1].inlineData, image);
@@ -197,6 +203,16 @@ test('text-only, image-only and combined payloads each generate one structured r
     assert.deepEqual(result.illustration, spec.image ? undefined : fixture.illustration);
     db.close();
   }
+});
+test('illustrated result still enforces five designs locally and reports a provider schema refusal without exposing details', async () => {
+  const { env, db } = setup();
+  for (const count of [4, 6]) {
+    const raw = { ...fixture, memes: Array.from({ length: count }, (_, i) => ({ ...fixture.memes[0], topText: '검사' + i })) };
+    await assert.rejects(callGemini(env, validateRequest(defaultInput), undefined, () => upstream(raw)), { status: 502 });
+  }
+  const refusal = () => Response.json({ error: { status: 'INVALID_ARGUMENT', message: 'schema has too many states for serving: private detail' } }, { status: 400 });
+  await assert.rejects(callGemini(env, validateRequest(defaultInput), undefined, refusal), (e) => e.status === 502 && e.message.includes('복잡도') && !e.message.includes('private'));
+  db.close();
 });
 test('drawing requests validate the option, omit raw XML, and fail atomically on invalid model art', async () => {
   assert.throws(() => validateRequest({ ...defaultInput, includeIllustration: 'true' }), { status: 400 });

@@ -55,6 +55,11 @@ export async function callGemini(env, input, signal, fetcher = fetch, timeout = 
       throw new ApiError(429, 'Gemini 무료 한도에 도달했습니다. 규칙 기반 추천을 사용할 수 있습니다.');
     if ([401, 403, 404].includes(response.status))
       throw new ApiError(503, '무료 AI 모델 또는 서비스 설정을 확인해 주세요.');
+    if (response.status === 400) {
+      const details = await response.json().catch(() => null);
+      if (details?.error?.status === 'INVALID_ARGUMENT' && /too many states/i.test(details.error.message))
+        throw new ApiError(502, 'Gemini가 응답 형식의 복잡도 제한으로 생성을 거부했습니다. 기기 내 추천을 사용합니다.');
+    }
     if (!response.ok) throw new ApiError(502, 'AI 서비스에서 요청을 처리하지 못했습니다.');
     const body = await response.json();
     const candidate = body.candidates?.[0];

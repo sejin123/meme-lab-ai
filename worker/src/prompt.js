@@ -1,5 +1,3 @@
-import { illustrationLimits } from '../../js/scene-art.js';
-
 export const ids = {
   category: [
     'student',
@@ -129,6 +127,10 @@ export const drawingPrompt = [
   '480×360 화면 전체를 단색 배경으로 채운다. 주변 환경 → 주인공의 큰 실루엣과 몸짓 → 앞쪽 소품과 꼭 필요한 세부 순으로 겹친다. 뚜렷한 윤곽과 제한된 4~7색으로 잡지 삽화처럼 간결하게 그린다. 핵심 동작은 가장자리 10% 안쪽에 놓고 자막을 위한 여백을 남긴다.',
   'paths는 8~20개 정도가 좋다. 각 d는 M으로 시작하는 SVG 경로 데이터만, 좌표는 가급적 정수로 쓴다. M L H V C S Q T A Z와 소문자만 쓰며 A의 두 플래그는 공백으로 분리한다. fill·stroke는 #RRGGBB 또는 none, 배경은 #RRGGBB, 선 굵기는 0~16이다. 채움만 쓰면 stroke는 none, strokeWidth는 0이다.',
   '그림 안에 글자·숫자·로고·신상 정보는 그리지 않는다. SVG/XML 태그, URL, 외부 이미지, 스크립트 없이 경로만 반환한다.',
+  'memes는 정확히 5개이며 layout은 single이다. 요청 비율을 유지하고 이전 버전용 baseImageId는 original-01~12에서 고른다.',
+  '사용 가능한 ID: category ' + ids.category.join(', ') + ' / style ' + ids.style.join(', ') +
+    ' / filter ' + ids.filter.join(', ') + ' / stickers ' + ids.stickers.join(', ') +
+    ' / highlights ' + ids.highlights.join(', ') + '.',
 ].join('\n');
 
 const string = { type: 'string' };
@@ -161,16 +163,25 @@ const memeSchema = record({
 const analysis = record({ category: choice('category'), scene: string, visualMood: string });
 const memes = { type: 'array', items: memeSchema, minItems: 5, maxItems: 5 };
 export const responseSchema = record({ analysis, memes });
+
+// Bounded arrays nested inside the five designs unroll into a large decoding
+// grammar. Keep field names/types on the wire. The Worker independently checks
+// the exact count, enums, numeric bounds and path limits before returning data.
+function fieldTypes(schema) {
+  if (schema.type === 'array') return { type: 'array', items: fieldTypes(schema.items) };
+  if (schema.type !== 'object') return { type: schema.type };
+  const properties = {};
+  for (const [key, value] of Object.entries(schema.properties)) properties[key] = fieldTypes(value);
+  return record(properties);
+}
 export const illustratedResponseSchema = record({
-  analysis,
+  analysis: fieldTypes(analysis),
   illustration: record({
     background: string,
     paths: {
       type: 'array',
-      minItems: illustrationLimits.minPaths,
-      maxItems: illustrationLimits.maxPaths,
-      items: record({ d: string, fill: string, stroke: string, strokeWidth: { type: 'number', minimum: 0, maximum: 16 } }),
+      items: record({ d: string, fill: string, stroke: string, strokeWidth: { type: 'number' } }),
     },
   }),
-  memes,
+  memes: fieldTypes(memes),
 });
