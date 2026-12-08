@@ -171,10 +171,11 @@ test('lying Content-Length and oversize stream are rejected', async () => {
   });
   await assert.rejects(readBody(request(defaultInput, { body: 'x'.repeat(3_000_000) })), { status: 413 });
 });
-test('only a new drawing spends LOW thinking effort; each input gets five suggestions in one model call', async () => {
+test('one MINIMAL request provides five suggestions with drawing detail chosen for the renderer', async () => {
   const previous = fixture.memes[0];
   const cases = [
     [{ text: '새 그림' }, true],
+    [{ text: '이미지 모델로 새 그림', useImageModel: true }, true],
     [{ text: '', image }, false],
     [{ text: '이미지와 문구', image, includeIllustration: true }, false],
     [{ text: '게시글 자막', includeIllustration: false }, false],
@@ -182,7 +183,7 @@ test('only a new drawing spends LOW thinking effort; each input gets five sugges
     [{ text: '규칙 시안에 새 그림', previous, includeIllustration: true }, true],
   ];
   for (const [spec, draw] of cases) {
-    const { env, db } = setup();
+    const { env, db } = setup({ SCENE_AI: { run() { assert.fail('fixture has no image brief'); } } });
     let calls = 0;
     const res = await handle(request({ ...defaultInput, ...spec }), env, async (url, init) => {
       calls++;
@@ -191,8 +192,11 @@ test('only a new drawing spends LOW thinking effort; each input gets five sugges
       assert.equal(init.headers['x-goog-api-key'], 'unit-only');
       const payload = JSON.parse(init.body);
       assert.equal(payload.generationConfig.responseMimeType, 'application/json');
-      assert.equal(payload.generationConfig.thinkingConfig.thinkingLevel, draw ? 'LOW' : 'MINIMAL');
+      assert.equal(payload.generationConfig.thinkingConfig.thinkingLevel, 'MINIMAL');
       assert.equal(payload.generationConfig.candidateCount, 1);
+      const prompt = payload.systemInstruction.parts[0].text;
+      assert.equal(prompt.includes('5~9개'), draw && !!spec.useImageModel);
+      assert.equal(prompt.includes('10~16개'), draw && !spec.useImageModel);
       const schema = payload.generationConfig.responseJsonSchema;
       assert.equal(schema.required.includes('illustration'), draw);
       assert.equal(schema.required.includes('imageBrief'), draw);
@@ -215,6 +219,18 @@ test('only a new drawing spends LOW thinking effort; each input gets five sugges
     assert.deepEqual(result.illustration, draw ? fixture.illustration : undefined);
     db.close();
   }
+});
+test('only requests for new drawings receive the extended Gemini deadline', async (t) => {
+  const deadlines = [];
+  t.mock.method(AbortSignal, 'timeout', ms => {
+    deadlines.push(ms);
+    return new AbortController().signal;
+  });
+  for (const extra of [{}, { useImageModel: true }, { image }, { includeIllustration: false }]) {
+    const input = validateRequest({ ...defaultInput, ...extra });
+    await callGemini(options, input, undefined, () => upstream(fixture));
+  }
+  assert.deepEqual(deadlines, [43_000, 43_000, 30_000, 30_000]);
 });
 test('a plain English image brief is optional and independent of vector validation', () => {
   const imageBrief = 'A detailed editorial illustration of a baker reaching for a rolling lemon as it tips over the edge of a flour-covered worktop. One open hand touches the lemon, while the other holds a wobbling bowl. Soft window light, with clear space above.';

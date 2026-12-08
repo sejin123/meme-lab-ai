@@ -146,7 +146,8 @@ export async function generateMemes(
     const analysisImage = await prepareAnalysisImage(image);
     signal?.throwIfAborted();
     const requestImageModel = !analysisImage && includeIllustration === true && useImageModel === true;
-    const timeout = AbortSignal.timeout(requestImageModel ? 65_000 : 38_000);
+    const drawsScene = !analysisImage && (includeIllustration ?? !previous);
+    const timeout = AbortSignal.timeout(requestImageModel ? 65_000 : drawsScene ? 49_000 : 38_000);
     const response = await fetch(origin + '/api/generate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

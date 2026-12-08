@@ -15,11 +15,13 @@ const designKeys = [
   'stickers',
   'highlights',
 ];
-export async function callGemini(env, input, signal, fetcher = fetch, timeout = 30_000) {
-  const timer = AbortSignal.timeout(timeout);
-  const requestSignal = signal ? AbortSignal.any([signal, timer]) : timer;
+export async function callGemini(env, input, signal, fetcher = fetch, timeout) {
   const { image, text, humor, category, intensity, aspectRatio, instruction, previous } = input;
   const draw = !image && (input.includeIllustration ?? !previous);
+  const useImageModel = draw && input.useImageModel === true && typeof env.SCENE_AI?.run === 'function';
+  const timer = AbortSignal.timeout(timeout ?? (draw ? 43_000 : 30_000));
+  const requestSignal = signal ? AbortSignal.any([signal, timer]) : timer;
+  const prompt = draw ? systemPrompt + '\n' + drawingPrompt(useImageModel) : systemPrompt;
   const parts = [
     { text: JSON.stringify({ text, humor, category, intensity, aspectRatio, instruction, previous }) },
   ];
@@ -33,14 +35,14 @@ export async function callGemini(env, input, signal, fetcher = fetch, timeout = 
         redirect: 'manual',
         signal: requestSignal,
         body: JSON.stringify({
-          systemInstruction: { parts: [{ text: draw ? systemPrompt + '\n' + drawingPrompt : systemPrompt }] },
+          systemInstruction: { parts: [{ text: prompt }] },
           contents: [{ role: 'user', parts }],
           generationConfig: {
             candidateCount: 1,
             maxOutputTokens: 8000,
             responseMimeType: 'application/json',
             responseJsonSchema: draw ? illustratedResponseSchema : responseSchema,
-            thinkingConfig: { thinkingLevel: draw ? 'LOW' : 'MINIMAL' },
+            thinkingConfig: { thinkingLevel: 'MINIMAL' },
           },
           safetySettings: [
             'HARM_CATEGORY_HARASSMENT',
@@ -76,7 +78,7 @@ export async function callGemini(env, input, signal, fetcher = fetch, timeout = 
           .join(''),
       ),
       draw,
-      draw && input.useImageModel === true && typeof env.SCENE_AI?.run === 'function',
+      useImageModel,
     );
     for (const meme of result.memes) {
       meme.aspectRatio = aspectRatio;
