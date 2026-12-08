@@ -36,7 +36,7 @@ node scripts/serve.mjs
 백엔드는 Cloudflare Workers에서 실행합니다. `GET /api/status`가 준비 상태를 반환하고, `POST /api/generate`가 Gemini 멀티모달 모델에 문구와 축소 이미지를 보내 구조화된 시안 5개를 한 번에 요청합니다. 시안 미리보기와 원클릭 다운로드는 현재 편집 중인 초안을 유지합니다.
 
 1. Google AI Studio에서 **결제 미연결 무료 프로젝트**를 선택하고 해당 계정의 현재 무료 모델과 한도를 확인합니다. 개발 시점 공식 문서에서 확인한 모델 ID는 `gemini-3.1-flash-lite`입니다. [API 키 관리](https://aistudio.google.com/apikey) · [모델 사양](https://ai.google.dev/gemini-api/docs/models/gemini-3.1-flash-lite) · [요금표](https://ai.google.dev/gemini-api/docs/pricing#gemini-3.1-flash-lite)
-2. `worker/wrangler.toml`의 `env.production.vars`에서 모델, 허용할 사이트, 사용 한도를 확인합니다. 공개 환경에서는 `https://sejin123.github.io`의 요청을 허용하며, 앱 전체의 Gemini 호출 한도는 하루 1회입니다. 로컬 환경은 별도로 설정합니다.
+2. `worker/wrangler.toml`의 `env.production.vars`에서 모델, 허용할 사이트, 사용 한도를 확인합니다. 공개 환경에서는 `https://sejin123.github.io`의 요청을 허용합니다. 2026년 12월 8일 확인한 프로젝트의 무료 한도는 하루 500회이며, 이 중 450회를 공개 앱에 배정했습니다. [프로젝트별 한도](https://aistudio.google.com/rate-limit)
 3. `worker` 폴더에서 의존성을 설치하고 Cloudflare에 로그인합니다. 다음 명령은 Worker 배포 및 Secret 등록까지 포함합니다. 키는 Wrangler의 숨겨진 입력창에 입력합니다.
 
 ```sh
@@ -51,7 +51,7 @@ npx wrangler secret put GEMINI_API_KEY --env production
 4. 배포 출력의 Worker HTTPS 주소를 루트 `js/config.js`의 `WORKER_URL`에 넣고 프런트엔드를 배포합니다. 실제 프런트엔드의 Origin을 Worker의 허용 목록에 등록합니다. Pages 프로젝트 하위 경로는 Origin에서 제외합니다.
 5. 브라우저에서 첫 AI 전송 안내에 동의하고, 문구만·사진만·둘 다인 입력을 각각 실행합니다. 모드 표시가 **Gemini 생성**인지 확인하고 편집·재생성·다운로드를 검사합니다.
 
-기본 개인 한도는 하루 5회, 최소 간격은 5초입니다. 중앙 SQLite Durable Object가 전체 일일 한도와 분당 한도를 원자적으로 집계합니다. 초과·시간 초과·오류·동의 거부 시 기기 내 추천을 제공합니다. Turnstile 설정, 로컬 비밀값 관리, 요청 제한을 포함한 세부 절차는 [Worker 운영 안내](worker/README.md)에 있습니다.
+공개 앱은 같은 접속 IP에서 하루 30회까지 생성할 수 있습니다. 학교나 회사에서 공인 IP를 공유하면 이 한도도 함께 사용합니다. 서비스 전체에서 분당 2회까지 요청하며 같은 연결의 최소 간격은 5초입니다. 한도에 도달하면 기기 내 추천으로 전환합니다. [Worker 운영 안내](worker/README.md)
 
 ## GitHub Pages 공개 배포
 
@@ -86,7 +86,7 @@ npx wrangler secret put GEMINI_API_KEY --env production
 - 입력 사진은 1장당 12MiB, 최대 12장, 4천만 화소, 한 변 20,000px 이하입니다. 편집용 이미지는 긴 변 3,072px 이내로 재인코딩하며 적용한 필터는 이 편집 원본을 보존합니다.
 - AI 분석은 첫 번째 사진 한 장을 사용합니다. 비교·4컷용 추가 사진은 기기에 보관합니다. 익명 접속 제한은 공유망에서 합산될 수 있습니다.
 - 실제 기종별 터치감과 OS별 이모지 모양에는 차이가 있을 수 있습니다. 검사 환경에서는 각 이미지의 미리보기와 다운로드 픽셀이 일치했습니다. 첫 정상 로딩 및 캐시 설치 후 오프라인에서 다시 열 수 있습니다.
-- 공개 앱에서 사용하는 Worker는 앱 전체에서 하루 1회의 생성 요청을 받습니다. 한도는 미국 태평양 시간 자정에 갱신됩니다. [Worker 상태](https://meme-lab-ai.meme-lab-ai-worker.workers.dev/api/status) · [AI 검증 기록](tests/ai-tests.md)
+- 일일 생성 한도는 미국 태평양 시간 자정에 갱신됩니다. 같은 Google 프로젝트를 쓰는 다른 앱의 사용량에 따라 무료 한도에 먼저 도달할 수 있습니다. [Worker 상태](https://meme-lab-ai.meme-lab-ai-worker.workers.dev/api/status) · [AI 검증 기록](tests/ai-tests.md)
 
 ## 예제
 

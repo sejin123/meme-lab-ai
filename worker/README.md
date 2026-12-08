@@ -27,8 +27,8 @@ node test/browser.mjs
 |---|---|
 | `GEMINI_MODEL` | 검토한 모델 ID는 `gemini-3.1-flash-lite`입니다. 모델 교체 시 무료 가격·기능을 다시 확인하고 `src/index.js`의 허용 목록 및 호환성을 함께 갱신합니다. |
 | `ALLOWED_ORIGINS` | 로컬 기본값은 localhost 및 127.0.0.1의 4173 포트입니다. `production` 환경은 공개 Pages의 Origin인 `https://sejin123.github.io`만 허용합니다. |
-| `GLOBAL_DAILY_LIMIT` | 로컬 기본값 0은 AI 호출을 끕니다. `production` 환경의 검증 예산은 서비스 전체 하루 1회입니다. 예산을 변경할 때는 현재 계정의 무료 RPD를 확인합니다. |
-| `CLIENT_DAILY_LIMIT` | 기본 5회입니다. Cloudflare가 확인한 연결 IP의 HMAC을 사용해 제한합니다. 공유망은 한도를 공유하며 네트워크 이동 시 식별값이 바뀔 수 있습니다. |
+| `GLOBAL_DAILY_LIMIT` | 로컬 기본값 0은 AI 호출을 끕니다. 2026년 12월 8일 AI Studio에서 이 모델의 프로젝트 무료 한도(하루 500회, 분당 15회, 분당 입력 토큰 250,000개)를 확인해 공개 앱에 하루 450회를 배정했습니다. [현재 한도 확인](https://aistudio.google.com/rate-limit) |
+| `CLIENT_DAILY_LIMIT` | 운영은 하루 30회, 로컬 기본값은 5회입니다. Cloudflare가 확인한 접속 IP를 HMAC으로 변환해 횟수를 집계합니다. 같은 공인 IP를 사용하는 사람은 한도를 공유합니다. |
 | `GLOBAL_MINUTE_LIMIT` | 기본 2회로, 최근 60초를 집계합니다. 계정의 RPM과 입력 토큰 예산 중 작은 쪽을 기준으로 낮춰 설정합니다. |
 | `MIN_INTERVAL_SECONDS` | 동일 연결에서 최소 5초입니다. |
 | `TURNSTILE_SITE_KEY` | 무료 Turnstile 위젯을 사용하는 경우 실제 프런트엔드 호스트를 등록하고 공개 사이트 키를 설정합니다. 비공개 키는 `TURNSTILE_SECRET_KEY` Secret으로 등록합니다. 두 값 중 하나만 있으면 AI가 비활성화됩니다. [Turnstile 설정](https://developers.cloudflare.com/turnstile/get-started/) |
@@ -46,7 +46,7 @@ Windows에서는 프로젝트 루트에서 `pwsh -NoProfile -File ./scripts/conn
 3. `npx wrangler secret put GEMINI_API_KEY --env production`을 실행한 뒤 숨김 입력창에 키를 입력합니다. Turnstile을 활성화할 때는 `env.production.vars.TURNSTILE_SITE_KEY`를 설정하고 `npx wrangler secret put TURNSTILE_SECRET_KEY --env production`으로 비공개 키를 등록합니다.
 4. 배포가 반환한 실제 HTTPS Origin을 `js/config.js`의 `WORKER_URL`에 입력하고 Pages 프런트엔드를 다시 배포합니다. Origin에는 `/api`를 붙이지 않습니다.
 5. Worker의 `/api/status`에서 `available: true`를 확인합니다. 이 응답은 설정 준비 상태입니다. 실제 모델 권한은 동의 후 생성한 결과 카드의 **Gemini** 표시와 캡션을 확인해야 검증됩니다.
-6. 현재 운영 예산에서는 하루 한 번의 실제 생성으로 시안 5개와 편집·다운로드를 확인할 수 있습니다. 남은 입력 방식은 다른 날 검증하거나 로컬의 공급자 대역 테스트로 확인합니다. 같은 날 다음 요청에서는 규칙 기반 표시로 전환됩니다.
+6. 공개 앱에서 문구를 입력하고 **동의하고 생성**을 눌러 **Gemini 생성** 표시와 시안 5개를 확인합니다. 개인·서비스 전체 한도와 시간 경계는 `npm test`로 재현할 수 있습니다.
 
 ## 요청 및 보관 정책
 
