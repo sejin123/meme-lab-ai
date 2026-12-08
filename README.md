@@ -91,6 +91,8 @@ npx wrangler secret put GEMINI_API_KEY --env production
 
 ## 예제
 
+[새벽에 빈 밥그릇을 들고 온 고양이 · 실제 AI 시안 보기](examples/ai-scene.jpg) — 수채화를 요청한 공개 앱에서 받은 다섯 장 중 한 장입니다. 자막은 “여기 사장님, 어제 시킨 게 안 왔는데요? / 환불 말고 식사로 주시죠.”입니다.
+
 | 대학생 클래식 · 1:1 | 직장인 예능 · 4:5 | Gemini POV · 9:16 |
 |---|---|---|
 | [PNG 열기](examples/meme-01.png) | [PNG 열기](examples/meme-02.png) | [PNG 열기](examples/meme-03.png) |

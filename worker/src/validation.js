@@ -190,13 +190,33 @@ export function normalizeMeme(m) {
     reason,
   };
 }
-export function normalizeResponse(raw, includeIllustration = false, allowBriefOnly = false) {
-  if (!object(raw) || !object(raw.analysis) || !Array.isArray(raw.memes) || raw.memes.length !== 5)
-    upstream();
-  const memes = raw.memes.map(normalizeMeme);
-  const signatures = memes.map((m) =>
-    [m.style, m.topText, m.bottomText, ...m.extraTexts, ...m.speechBubbles].join('\u001f'),
-  );
+function normalizeJoke(joke, index, category) {
+  if (!object(joke)) upstream();
+  return normalizeMeme({
+    title: joke.title,
+    topText: joke.topText,
+    bottomText: joke.bottomText,
+    caption: joke.caption,
+    hashtags: joke.hashtags,
+    reason: joke.angle,
+    style: ids.style[index],
+    category,
+    filterIntensity: 0,
+    extraTexts: [], speechBubbles: [], stickers: [], highlights: [],
+  });
+}
+
+export function normalizeResponse(raw, includeIllustration = false, useImageModel = false, keepCopy = false) {
+  if (!object(raw) || !object(raw.analysis)) upstream();
+  const compact = useImageModel && raw.jokes !== undefined;
+  const drafts = compact ? raw.jokes : raw.memes;
+  if (!Array.isArray(drafts) || drafts.length !== 5) upstream();
+  const memes = compact
+    ? drafts.map((joke, i) => normalizeJoke(joke, i, raw.analysis.category))
+    : drafts.map(normalizeMeme);
+  const signatures = memes.map((m) => compact && !keepCopy
+    ? (m.topText + m.bottomText).normalize('NFKC').replace(/[\p{P}\s]/gu, '').toLowerCase()
+    : [m.style, m.topText, m.bottomText, ...m.extraTexts, ...m.speechBubbles].join('\u001f'));
   if (new Set(signatures).size !== 5) upstream();
   const result = {
     analysis: {
@@ -222,7 +242,7 @@ export function normalizeResponse(raw, includeIllustration = false, allowBriefOn
     try {
       result.illustration = validateIllustration(raw.illustration);
     } catch {
-      if (!allowBriefOnly || !result.imageBrief)
+      if (!useImageModel || !result.imageBrief)
         throw new ApiError(502, '상황에 맞는 그림을 완성하지 못했습니다. 기기 내 추천을 사용할 수 있습니다.');
     }
   }

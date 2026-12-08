@@ -107,6 +107,13 @@ const fixture = {
     reason: '단위 테스트에서만 사용',
   })),
 };
+const compactFixture = {
+  analysis,
+  illustration: fixture.illustration,
+  jokes: fixture.memes.map(({ title, topText, bottomText, caption, hashtags }, i) => ({
+    angle: '검증용 장면과 농담의 관계 ' + i, title, topText, bottomText, caption, hashtags,
+  })),
+};
 function setup(env = {}) {
   const settings = { ...options, ...env };
   const { storage, db, QUOTA } = quotaStore(settings);
@@ -204,12 +211,18 @@ test('one MINIMAL request provides five suggestions with drawing detail chosen f
       else {
         assert.doesNotMatch(JSON.stringify(schema), /"(minItems|maxItems|enum|minimum|maximum)":/);
         assert.deepEqual(schema.properties.illustration.properties.paths.items.required, ['d', 'fill', 'stroke', 'strokeWidth']);
-        assert.deepEqual(Object.keys(schema.properties.memes.items.properties).sort(), Object.keys(fixture.memes[0]).sort());
+        if (spec.useImageModel) {
+          assert.deepEqual(schema.propertyOrdering, ['jokes', 'analysis', 'imageBrief', 'illustration']);
+          assert.deepEqual(schema.properties.jokes.items.propertyOrdering, ['angle', 'topText', 'bottomText', 'title', 'caption', 'hashtags']);
+          assert.equal(schema.properties.memes, undefined);
+        } else {
+          assert.deepEqual(Object.keys(schema.properties.memes.items.properties).sort(), Object.keys(fixture.memes[0]).sort());
+        }
       }
       assert.equal(JSON.parse(payload.contents[0].parts[0].text).text, spec.text);
       assert.equal(payload.contents[0].parts.length, spec.image ? 2 : 1);
       if (spec.image) assert.deepEqual(payload.contents[0].parts[1].inlineData, image);
-      return upstream(fixture);
+      return upstream(spec.useImageModel ? compactFixture : fixture);
     });
     assert.equal(res.status, 200);
     assert.equal(calls, 1);
@@ -217,8 +230,36 @@ test('one MINIMAL request provides five suggestions with drawing detail chosen f
     assert.equal(result.memes.length, 5);
     assert.equal(result.generationMode, 'ai');
     assert.deepEqual(result.illustration, draw ? fixture.illustration : undefined);
+    if (spec.useImageModel) {
+      assert.deepEqual(result.memes.map(m => m.style), ['classic', 'pov', 'variety', 'thought', 'reaction']);
+      for (const [i, m] of result.memes.entries()) {
+        assert.deepEqual(Object.keys(m).sort(), Object.keys(fixture.memes[0]).sort());
+        assert.equal(m.topText, compactFixture.jokes[i].topText);
+        assert.equal(m.bottomText, compactFixture.jokes[i].bottomText);
+        assert.equal(m.reason, compactFixture.jokes[i].angle);
+        assert.equal(m.category, analysis.category);
+        assert.equal(m.layout, 'single');
+        assert.equal(m.filter, 'original');
+        assert.equal(m.filterIntensity, 0);
+        assert.equal(m.textColor, '#FFFFFF');
+        assert.equal(m.strokeColor, '#181818');
+        assert.deepEqual([m.extraTexts, m.speechBubbles, m.stickers, m.highlights], [[], [], [], []]);
+      }
+      assert.equal(result.jokes, undefined);
+    }
     db.close();
   }
+});
+test('compact jokes reject missing copy, duplicates relabeled with another angle, and wrong counts', () => {
+  const base = compactFixture.jokes;
+  for (const jokes of [
+    base.slice(1), [...base, base[0]], [{ ...base[0], angle: '' }, ...base.slice(1)],
+    [{ ...base[0], topText: '', bottomText: '' }, ...base.slice(1)],
+    [base[0], { ...base[1], topText: '', bottomText: base[0].topText + ' ' + base[0].bottomText + '!' }, ...base.slice(2)],
+  ]) assert.throws(() => normalizeResponse({ ...compactFixture, jokes }, true, true), { status: 502 });
+  assert.throws(() => normalizeResponse(compactFixture, true, false), { status: 502 });
+  const same = base.map(j => ({ ...j, topText: '사용자가 유지할 문구', bottomText: '' }));
+  assert.equal(normalizeResponse({ ...compactFixture, jokes: same }, true, true, true).memes.length, 5);
 });
 test('only requests for new drawings receive the extended Gemini deadline', async (t) => {
   const deadlines = [];

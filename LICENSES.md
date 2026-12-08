@@ -15,4 +15,4 @@
 
 ## 이용자가 업로드하거나 생성한 내용
 
-직접 촬영했거나 편집·공유 권한이 있는 이미지를 사용하세요. 인물 사진은 게시할 권한을 확인하세요. 가상 대화 결과에는 패러디 표시가 포함됩니다. 외부 AI를 사용할 때 적용되는 데이터 처리 조건은 [Gemini API 약관](https://ai.google.dev/gemini-api/terms)을 따릅니다.
+직접 촬영했거나 편집·공유 권한이 있는 이미지를 사용하세요. 인물 사진은 게시할 권한을 확인하세요. 가상 대화 결과에는 패러디 표시가 포함됩니다. AI 자막과 사진 분석에는 Google Gemini를 사용합니다. 텍스트로 요청한 새 그림에는 Gemini가 작성한 장면 설명과 Cloudflare가 제공하는 FLUX.1 schnell을 사용합니다. [Gemini API 약관](https://ai.google.dev/gemini-api/terms) · [Cloudflare의 모델 및 라이선스 안내](https://developers.cloudflare.com/workers-ai/models/flux-1-schnell/)

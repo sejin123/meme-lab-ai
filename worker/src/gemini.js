@@ -1,4 +1,4 @@
-import { drawingPrompt, illustratedResponseSchema, responseSchema, systemPrompt } from './prompt.js';
+import { comedyResponseSchema, drawingPrompt, illustratedResponseSchema, imageComedyPrompt, responseSchema, systemPrompt } from './prompt.js';
 import { ApiError, normalizeResponse } from './validation.js';
 
 const copyKeys = ['title', 'topText', 'bottomText', 'extraTexts', 'speechBubbles', 'caption', 'hashtags'];
@@ -21,7 +21,15 @@ export async function callGemini(env, input, signal, fetcher = fetch, timeout) {
   const useImageModel = draw && input.useImageModel === true && typeof env.SCENE_AI?.run === 'function';
   const timer = AbortSignal.timeout(timeout ?? (draw ? 43_000 : 30_000));
   const requestSignal = signal ? AbortSignal.any([signal, timer]) : timer;
-  const prompt = draw ? systemPrompt + '\n' + drawingPrompt(useImageModel) : systemPrompt;
+  let prompt = systemPrompt;
+  let schema = responseSchema;
+  if (useImageModel) {
+    prompt = imageComedyPrompt;
+    schema = comedyResponseSchema;
+  } else if (draw) {
+    prompt += '\n' + drawingPrompt;
+    schema = illustratedResponseSchema;
+  }
   const parts = [
     { text: JSON.stringify({ text, humor, category, intensity, aspectRatio, instruction, previous }) },
   ];
@@ -41,7 +49,7 @@ export async function callGemini(env, input, signal, fetcher = fetch, timeout) {
             candidateCount: 1,
             maxOutputTokens: 8000,
             responseMimeType: 'application/json',
-            responseJsonSchema: draw ? illustratedResponseSchema : responseSchema,
+            responseJsonSchema: schema,
             thinkingConfig: { thinkingLevel: 'MINIMAL' },
           },
           safetySettings: [
@@ -79,6 +87,7 @@ export async function callGemini(env, input, signal, fetcher = fetch, timeout) {
       ),
       draw,
       useImageModel,
+      Boolean(previous && instruction === '스타일만 다시 생성'),
     );
     for (const meme of result.memes) {
       meme.aspectRatio = aspectRatio;
