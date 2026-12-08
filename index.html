@@ -44,7 +44,7 @@
           <div class="hero-text">
             <div class="eyebrow"><i data-icon="spark"></i> SNS 밈 제작 스튜디오</div>
             <h1 id="hero-title">일상을 밈으로,<br /><span class="highlight">순간을 짤로.</span></h1>
-            <p>상황을 적으면 AI가 그 장면을 그리고, 다섯 가지 자막을 제안합니다. 내 사진으로도 만들 수 있어요.</p>
+            <p>상황을 한 줄 적어 보세요. AI가 그린 그림이나 인터넷에서 찾은 사진에 다섯 가지 자막을 붙여 봅니다.</p>
           </div>
           <div
             class="hero-art"
@@ -101,6 +101,14 @@
             <span class="mode-label" id="mode-label">연결 확인 중</span>
           </header>
           <form id="create-form">
+            <fieldset id="visual-mode" class="visual-mode" aria-describedby="visual-mode-note">
+              <legend class="field-label">이미지 만드는 방법</legend>
+              <div class="visual-options">
+                <label><input type="radio" id="visual-draw" name="visualMode" value="draw" checked /> <span>AI가 문구에 맞는 그림을 그려 짤 만들기</span></label>
+                <label><input type="radio" id="visual-search" name="visualMode" value="search" /> <span>AI가 인터넷에서 문구에 맞는 사진을 찾아 짤 만들기</span></label>
+              </div>
+              <p id="visual-mode-note" aria-live="polite" hidden></p>
+            </fieldset>
             <div class="form-grid">
               <div class="upload-col">
                 <label class="field-label" for="photo">사진 업로드 <small>선택</small></label>
@@ -172,6 +180,10 @@
               </div>
             </div>
             <p id="form-msg" class="form-msg" aria-live="polite" hidden></p>
+            <div id="search-recovery" class="search-recovery" hidden>
+              <button type="button" class="btn" id="retry-search">다시 검색하기</button>
+              <button type="button" class="btn" id="switch-draw">그림 그리기로 전환</button>
+            </div>
           </form>
         </section>
         <section id="results" class="results section-block" hidden aria-live="polite"></section>

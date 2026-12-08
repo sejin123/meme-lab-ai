@@ -1,6 +1,7 @@
 import { ApiError, readBody, validateRequest } from './validation.js';
 import { callGemini } from './gemini.js';
 import { generateSceneImage } from './scene-image.js';
+import { searchInternetImage } from './internet-image.js';
 import { anonymousActor, limits } from './rate-limit.js';
 export { Quota } from './rate-limit.js';
 
@@ -96,8 +97,14 @@ export async function handle(request, env, fetcher = fetch) {
     });
     if (decision.status === 429) throw new ApiError(429, (await decision.json()).error);
     if (!decision.ok) throw new ApiError(503, '무료 사용량 확인에 실패했습니다.');
-    const { imageBrief, ...result } = await callGemini(env, input, request.signal, fetcher);
-    if (env.SCENE_AI && input.useImageModel && imageBrief) {
+    const { imageBrief, searchQueries, ...result } = await callGemini(env, input, request.signal, fetcher);
+    if (input.includeIllustration && input.visualMode === 'search') {
+      const match = await searchInternetImage(searchQueries, request.signal, fetcher);
+      if (!match?.sceneImage || !match.imageCredit)
+        throw new ApiError(404, '조건에 맞는 공개 사진을 찾지 못했습니다.');
+      result.sceneImage = match.sceneImage;
+      result.imageCredit = match.imageCredit;
+    } else if (env.SCENE_AI && input.useImageModel && imageBrief) {
       // A second provider is optional. Its quota or availability must not discard the captions.
       try {
         const slot = await quota.fetch('https://quota.internal/scene', { method: 'POST' });

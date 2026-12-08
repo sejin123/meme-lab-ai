@@ -15,4 +15,6 @@
 
 ## 이용자가 업로드하거나 생성한 내용
 
+**AI가 인터넷에서 문구에 맞는 사진을 찾아 짤 만들기**는 Wikimedia Commons 파일 페이지에서 CC0 또는 퍼블릭 도메인으로 표시한 이미지를 사용합니다. 검색 결과와 편집기에 작품명, 원본 링크, 확인한 이용 조건을 표시하며 작가 정보가 있으면 함께 표시합니다. 이 정보는 JSON 백업에도 포함됩니다. [Wikimedia Commons의 이미지 재사용 안내](https://commons.wikimedia.org/wiki/Commons:Reusing_content_outside_Wikimedia)
+
 직접 촬영했거나 편집·공유 권한이 있는 이미지를 사용하세요. 인물 사진은 게시할 권한을 확인하세요. 가상 대화 결과에는 패러디 표시가 포함됩니다. AI 자막과 사진 분석에는 Google Gemini를 사용합니다. 텍스트로 요청한 새 그림에는 Gemini가 작성한 장면 설명과 Cloudflare가 제공하는 FLUX.1 schnell을 사용합니다. [Gemini API 약관](https://ai.google.dev/gemini-api/terms) · [Cloudflare의 모델 및 라이선스 안내](https://developers.cloudflare.com/workers-ai/models/flux-1-schnell/)

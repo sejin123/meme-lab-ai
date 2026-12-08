@@ -256,10 +256,102 @@ test('compact jokes reject missing copy, duplicates relabeled with another angle
     base.slice(1), [...base, base[0]], [{ ...base[0], angle: '' }, ...base.slice(1)],
     [{ ...base[0], topText: '', bottomText: '' }, ...base.slice(1)],
     [base[0], { ...base[1], topText: '', bottomText: base[0].topText + ' ' + base[0].bottomText + '!' }, ...base.slice(2)],
-  ]) assert.throws(() => normalizeResponse({ ...compactFixture, jokes }, true, true), { status: 502 });
-  assert.throws(() => normalizeResponse(compactFixture, true, false), { status: 502 });
+  ]) assert.throws(() => normalizeResponse({ ...compactFixture, jokes }, { scene: 'image' }), { status: 502 });
+  assert.throws(() => normalizeResponse(compactFixture, { scene: 'vector' }), { status: 502 });
   const same = base.map(j => ({ ...j, topText: '사용자가 유지할 문구', bottomText: '' }));
-  assert.equal(normalizeResponse({ ...compactFixture, jokes: same }, true, true, true).memes.length, 5);
+  assert.equal(normalizeResponse({ ...compactFixture, jokes: same }, { scene: 'image', keepCopy: true }).memes.length, 5);
+});
+const searchFixture = {
+  jokes: compactFixture.jokes, analysis,
+  searchQueries: ['sleepy cat keyboard', 'sleepy cat'],
+};
+test('fresh internet search returns credited pixels and five full cards without a drawing or image reservation', async () => {
+  const { env, db } = setup({ SCENE_AI: { run() { assert.fail('search must not generate an image'); } } });
+  const photo = readFileSync(new URL('../../examples/meme-01.png', import.meta.url));
+  const hosts = [];
+  const original = 'https://upload.wikimedia.org/wikipedia/commons/a/ab/Sleepy_cat_keyboard.png';
+  const thumb = 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Sleepy_cat_keyboard.png/960px-Sleepy_cat_keyboard.png';
+  const source = 'https://commons.wikimedia.org/wiki/File:Sleepy_cat_keyboard.png';
+  const title = 'File:Sleepy cat keyboard.png';
+  const res = await handle(request({ ...defaultInput, visualMode: 'search', useImageModel: true, includeIllustration: true }), env, (url, init) => {
+    const target = new URL(url);
+    hosts.push(target.hostname);
+    if (target.hostname === 'generativelanguage.googleapis.com') {
+      const payload = JSON.parse(init.body);
+      assert.deepEqual(payload.generationConfig.responseJsonSchema.required, ['jokes', 'analysis', 'searchQueries']);
+      assert.equal(payload.generationConfig.candidateCount, 1);
+      assert.doesNotMatch(payload.systemInstruction.parts[0].text, /imageBrief|\bFLUX\b/);
+      return upstream({ ...searchFixture, imageBrief: 'internal-only', illustration: fixture.illustration });
+    }
+    if (target.hostname === 'commons.wikimedia.org') {
+      assert.match(target.searchParams.get('gsrsearch'), /sleepy cat keyboard/);
+      return Response.json({ query: { pages: [{ pageid: 7, ns: 6, index: 1, title, imageinfo: [{
+        url: original, width: 1080, height: 1080, mime: 'image/png', thumburl: thumb, thumbmime: 'image/png', thumbwidth: 960, thumbheight: 960,
+        descriptionurl: source, extmetadata: { License: { value: 'cc0' }, LicenseShortName: { value: 'CC0' }, Artist: { value: 'Example' }, Restrictions: { value: '' } },
+      }] }] } });
+    }
+    assert.equal(target.href, thumb);
+    return new Response(photo, { headers: { 'Content-Type': 'image/png' } });
+  });
+  const result = await res.json();
+  assert.equal(res.status, 200, result.error);
+  assert.deepEqual(hosts, ['generativelanguage.googleapis.com', 'commons.wikimedia.org', 'upload.wikimedia.org']);
+  assert.match(result.sceneImage, /^data:image\/png;base64,/);
+  assert.equal(result.imageCredit.sourceUrl, source);
+  assert.equal(result.imageCredit.provider, 'Wikimedia Commons');
+  assert.equal(result.memes.length, 5);
+  assert.deepEqual(Object.keys(result.memes[0]).sort(), Object.keys(fixture.memes[0]).sort());
+  for (const key of ['searchQueries', 'imageBrief', 'illustration', 'jokes']) assert.equal(result[key], undefined);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM scene_daily').get().n, 0);
+  db.close();
+});
+test('search rejects unsafe or missing queries before external lookup and reports no match without drawing', async () => {
+  const { env, db } = setup({ SCENE_AI: { run() { assert.fail('no fallback to drawing'); } } });
+  for (const queries of [undefined, ['sleepy cat'], ['sleepy cat', 'cat@example.com'], ['cat', 'cat'], ['cat', 'https://example.com']]) {
+    assert.throws(() => normalizeResponse({ ...searchFixture, searchQueries: queries }, { scene: 'search' }), { status: 502 });
+  }
+  let modelCalls = 0, lookups = 0;
+  const response = await handle(request({ ...defaultInput, visualMode: 'search', useImageModel: true }), env, (url) => {
+    const { hostname } = new URL(url);
+    if (hostname === 'generativelanguage.googleapis.com') {
+      modelCalls++;
+      return upstream(searchFixture);
+    }
+    assert.equal(hostname, 'commons.wikimedia.org');
+    lookups++;
+    return Response.json({ batchcomplete: true, query: { pages: [] } });
+  });
+  assert.equal(response.status, 404);
+  assert.deepEqual([modelCalls, lookups], [1, 2]);
+  const failure = await response.json();
+  assert.deepEqual(Object.keys(failure), ['error']);
+  assert.doesNotMatch(failure.error, /sleepy|keyboard/);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM scene_daily').get().n, 0);
+  db.close();
+});
+test('upload and reuse bypass search and FLUX, and older requests default to drawing', async () => {
+  assert.equal(validateRequest(defaultInput).visualMode, 'draw');
+  assert.throws(() => validateRequest({ ...defaultInput, visualMode: 'other' }), { status: 400 });
+  for (const spec of [
+    { image }, { includeIllustration: false },
+    { previous: fixture.memes[0], instruction: '문구만 다시 생성' },
+    { previous: fixture.memes[0], instruction: '스타일만 다시 생성' },
+  ]) {
+    const { env, db } = setup({ SCENE_AI: { run() { assert.fail('unexpected image call'); } } });
+    let calls = 0;
+    const res = await handle(request({ ...defaultInput, visualMode: 'search', useImageModel: true, ...spec }), env, (url, init) => {
+      assert.equal(new URL(url).hostname, 'generativelanguage.googleapis.com');
+      assert.deepEqual(JSON.parse(init.body).generationConfig.responseJsonSchema.required, ['analysis', 'memes']);
+      calls++;
+      return upstream({ ...fixture, searchQueries: searchFixture.searchQueries });
+    });
+    assert.equal(res.status, 200);
+    assert.equal(calls, 1);
+    const result = await res.json();
+    for (const key of ['searchQueries', 'sceneImage', 'imageCredit', 'illustration']) assert.equal(result[key], undefined);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM scene_daily').get().n, 0);
+    db.close();
+  }
 });
 test('only requests for new drawings receive the extended Gemini deadline', async (t) => {
   const deadlines = [];
@@ -275,13 +367,13 @@ test('only requests for new drawings receive the extended Gemini deadline', asyn
 });
 test('a plain English image brief is optional and independent of vector validation', () => {
   const imageBrief = 'A detailed editorial illustration of a baker reaching for a rolling lemon as it tips over the edge of a flour-covered worktop. One open hand touches the lemon, while the other holds a wobbling bowl. Soft window light, with clear space above.';
-  assert.equal(normalizeResponse({ ...fixture, imageBrief }, true).imageBrief, imageBrief);
+  assert.equal(normalizeResponse({ ...fixture, imageBrief }, { scene: 'vector' }).imageBrief, imageBrief);
   assert.equal(normalizeResponse({ ...fixture, illustration: undefined, imageBrief }).imageBrief, imageBrief);
   for (const usable of [imageBrief.split('.')[0], imageBrief.repeat(4)]) {
     assert.equal(normalizeResponse({ ...fixture, imageBrief: usable }).imageBrief, usable);
   }
   for (const invalid of [undefined, [], 'too short', '글자'.repeat(110), imageBrief.repeat(8), imageBrief + ' https://example.com']) {
-    const result = normalizeResponse({ ...fixture, imageBrief: invalid }, true);
+    const result = normalizeResponse({ ...fixture, imageBrief: invalid }, { scene: 'vector' });
     assert.equal(result.imageBrief, undefined);
     assert.deepEqual(result.illustration, fixture.illustration);
   }

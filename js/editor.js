@@ -25,6 +25,7 @@ import {
   clamp,
 } from './render.js';
 import { node, button, icon, field, select, popup } from './editor-ui.js';
+import { imageCreditLine } from './ui.js';
 import { exportDialog, socialDialog } from './editor-dialogs.js';
 import { CATEGORIES } from './catalog.js';
 
@@ -563,6 +564,7 @@ export function mountEditor(container, initial, cb = {}) {
           const im = p.images.find((v) => v.id === targetId);
           if (!im) return;
           Object.assign(im, makeImage(sources[0]), { id: targetId });
+          delete im.credit;
           selected = im.id;
         } else {
           const ims = sources.map(makeImage);
@@ -611,6 +613,7 @@ export function mountEditor(container, initial, cb = {}) {
               const im = photo() || p.images[0];
               if (im) {
                 Object.assign(im, makeImage(id), { id: im.id });
+                delete im.credit;
                 selected = im.id;
               } else {
                 const v = makeImage(id);
@@ -815,6 +818,7 @@ export function mountEditor(container, initial, cb = {}) {
         node('h4', '', '이미지 ' + (at + 1)),
         button('이미지 교체', () => pickFile('replace'), { ico: 'upload' }),
       );
+      if (l.credit) props.append(imageCreditLine(l.credit));
       if (p.layout === 'single' && at > 0)
         props.append(
           button(

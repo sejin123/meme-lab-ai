@@ -14,7 +14,12 @@ node scripts/serve.mjs
 
 브라우저에서 [로컬 밈 스튜디오](http://127.0.0.1:4173/)를 엽니다. 다른 포트는 `node scripts/serve.mjs 4174`처럼 지정합니다. ES 모듈·IndexedDB·서비스 워커를 사용하므로 HTTP 서버에서 실행하세요. Chrome에서 데스크톱 및 모바일 폭으로 검증했습니다.
 
-공개 앱에서 상황을 한 줄 적고 **밈 시안 생성하기 → 동의하고 생성**을 선택하세요. 사진이 없으면 Gemini가 상황에서 서로 다른 자막 5개를 쓰고 Cloudflare의 FLUX가 장면 한 장을 그립니다. 입력에 ‘사진처럼’ 또는 원하는 그림체를 적을 수 있습니다. 사진을 올리면 그 사진에 자막을 입힙니다. 이미지 모델 한도에 도달하면 Gemini가 그린 간단한 삽화를 사용합니다. **기기에서만 추천**을 선택하거나 Gemini 한도에 도달하면 기기에 있는 일러스트와 문구를 조합합니다.
+공개 앱에서 상황을 한 줄 적고 이미지 준비 방식을 고른 뒤 **밈 시안 생성하기**를 누르세요. 두 방식 모두 자막 시안 다섯 개를 만듭니다.
+
+- **AI가 문구에 맞는 그림을 그려 짤 만들기**는 상황을 바탕으로 새 그림을 그립니다. ‘수채화로’나 ‘사진처럼’ 같은 표현도 쓸 수 있습니다.
+- **AI가 인터넷에서 문구에 맞는 사진을 찾아 짤 만들기**는 Wikimedia Commons에서 상황과 어울리는 이미지를 찾아 자막을 붙입니다. 결과의 출처 링크로 원본을 열 수 있습니다. 일치하는 이미지가 없으면 검색을 다시 하거나 그리기 방식으로 바꿀 수 있습니다.
+
+사진을 직접 올리면 그 사진을 사용합니다. 편집기에서 자막만 바꿀 때는 같은 이미지를 유지합니다.
 
 ## 기능
 
@@ -66,7 +71,7 @@ npx wrangler secret put GEMINI_API_KEY --env production
 - 이미지와 사용자 작업은 IndexedDB에, 유머 스타일 등 소규모 환경 설정은 localStorage에 저장합니다. 브라우저 데이터 삭제 또는 다른 기기로의 이동 전에는 JSON을 내보내세요. 가져올 때 전체 구조와 사진 디코딩이 성공한 후에만 작업을 바꿉니다.
 - 가입·로그 수집·SNS 자동 게시는 없습니다. 일반 편집은 기기 안에서 처리합니다. 첫 AI 요청에 동의하면 필요한 문구와 첫 번째 사진의 긴 변 1,024px 이하, 최대 2MiB 분석본을 전송합니다. 다시 인코딩하여 위치 메타데이터를 제거합니다. 무료 Gemini의 입력·출력은 Google의 정책에 따라 제품 개선과 사람의 검토에 사용될 수 있습니다. [Gemini API 약관](https://ai.google.dev/gemini-api/terms)
 - 제공 일러스트·글꼴의 출처와 사용자 이미지의 이용 조건은 [리소스 이용 안내](LICENSES.md)에 있습니다.
-- 사진 없이 새 장면을 요청하면 Gemini가 작성한 영문 장면 설명만 Cloudflare Workers AI의 이미지 모델로 보냅니다. 그림 또는 사진은 자막과 별도로 프로젝트에 저장되어 다시 편집할 수 있습니다. [이미지 모델](https://developers.cloudflare.com/workers-ai/models/flux-1-schnell/)
+- AI 그리기는 Gemini의 영문 장면 설명을 Cloudflare Workers AI로 보내고, 인터넷 검색은 시각적인 특징을 요약한 검색어를 Wikimedia Commons로 보냅니다. 가져온 이미지와 출처는 자막과 별도로 프로젝트에 저장됩니다. [이미지 모델](https://developers.cloudflare.com/workers-ai/models/flux-1-schnell/) · [Wikimedia Commons 이용 안내](https://commons.wikimedia.org/wiki/Commons:Reusing_content_outside_Wikimedia)
 
 ## 폴더
 

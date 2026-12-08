@@ -151,16 +151,22 @@ export const drawingPrompt = [
     ' / highlights ' + ids.highlights.join(', ') + '.',
 ].join('\n');
 
-export const imageComedyPrompt = [
-  '한국어 SNS 짤 작가다. 가장 웃긴 한 장을 먼저, 같은 그림에 붙일 서로 다른 농담을 정확히 다섯 장 쓴다. 먼저 jokes를 완성한 뒤 분석과 그림 설명을 적는다.',
+const sceneComedy = [
+  '한국어 SNS 짤 작가다. 가장 웃긴 한 장을 먼저, 같은 장면에 붙일 서로 다른 농담을 정확히 다섯 장 쓴다. 먼저 jokes를 완성한다.',
   comedyNotes,
   '각 angle은 독자에게 소개할 짧은 코미디 발상이다. 구체적으로 누가 무슨 행동을 어떤 식으로 뒤집는지 짧게 이름 붙인다. 다섯 장의 화자와 뒤집는 방식을 바꾼다. 글자 그대로 읽은 대답, 눈앞의 증거에 잡힌 변명, 소품끼리 나눈 거래처럼 상황을 비틀되 각자가 다른 결론을 내게 한다.',
   'topText와 bottomText는 친구에게 보낼 자연스러운 한국어 한두 줄이다. 그림에 이미 있는 전제는 생략하고 한 줄로 터지면 topText는 비워 둔다. 카메라가 찍은 사건을 재진술하거나 짜증·막연한 의인화·장르명으로 끝나는 자막은 버린다. 단서만 바꾸면 다른 사건에도 통하는 결말은 이 사건에서만 성립하는 한마디로 고쳐 쓴다. 1번은 제목이나 게시글 없이도 바로 읽히는 농담으로 고른다.',
   '사용자가 고른 유머 말투와 강도, 이전 시안에 대한 지시를 반영한다. title은 짧은 이름, caption은 결말을 되풀이하지 않는 짧은 게시글, hashtags는 주제어 2~3개다. 이름이나 숫자를 억지로 매줄 반복하지 않는다.',
   'analysis.scene은 공유할 장면, visualMood는 빛과 분위기다. category는 ' + ids.category.join(', ') + ' 중 하나다.',
-  sceneBrief, fallbackDrawing, drawingFormat, safety,
 ].join('\n');
 
+export const imageComedyPrompt = [sceneComedy, sceneBrief, fallbackDrawing, drawingFormat, safety].join('\n');
+export const searchComedyPrompt = [
+  sceneComedy,
+  '공개 사진용 searchQueries는 우선순위대로 3개 쓴다. 첫 구문의 첫 두 단어에 피사체와 눈에 보이는 행동을 이 순서로 쓰고, 필요한 소품·장소를 뒤에 덧붙인다. 두 번째는 같은 장면을 2~3개 단어로 줄인다. 마지막은 구체적 피사체와 특징적인 행동만 남긴 영문 키워드 1~2개다(예: penguin sliding). 배경이나 부사, 감정 이름, 밈 유형을 마지막 검색어에 넣지 않는다.',
+  '구문마다 소문자 영어 단어 1~7개를 쓴다. 사람 이름, 계정, 브랜드, 주소, 학교·직장, 고유한 장소, 숫자, 연락처, URL, 원본 문장이나 검색 연산자를 보내지 않는다. 검색 결과는 아직 보지 못했으므로 analysis.scene은 찾을 장면으로 표현하고 실제 사진에 특정 인물·사건이 담겼다고 주장하지 않는다.',
+  safety,
+].join('\n');
 const string = { type: 'string' };
 const unit = { type: 'number', minimum: 0, maximum: 1 };
 const list = (items, maxItems = 3) => ({ type: 'array', items, maxItems });
@@ -227,4 +233,9 @@ export const comedyResponseSchema = orderedRecord({
   analysis: illustratedResponseSchema.properties.analysis,
   imageBrief: string,
   illustration: illustratedResponseSchema.properties.illustration,
+});
+export const searchResponseSchema = orderedRecord({
+  jokes: comedyResponseSchema.properties.jokes,
+  analysis: illustratedResponseSchema.properties.analysis,
+  searchQueries: { type: 'array', items: string },
 });

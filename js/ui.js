@@ -1,3 +1,20 @@
+export function imageCreditLine(credit) {
+  const line = document.createElement('p');
+  line.className = 'image-credit';
+  const link = (label, url) => {
+    const a = document.createElement('a');
+    a.textContent = label;
+    a.href = url;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    return a;
+  };
+  line.append('이미지 출처 · ', link(credit.title, credit.sourceUrl));
+  if (credit.author) line.append(' · ' + credit.author);
+  line.append(' · ', link(credit.license === 'Public domain' ? '퍼블릭 도메인' : 'CC0', credit.licenseUrl));
+  return line;
+}
+
 const drawings = {
   book: '<path d="M3 5c4-1 6 0 9 2 3-2 6-3 9-2v14c-4-1-6 0-9 2-3-2-6-3-9-2zM12 7v14"/>',
   wand: '<path d="m3 21 11-11 3 3L6 24z" transform="translate(0 -2)"/><path d="m12 11 3 3M6 2l1.2 3.8L11 7 7.2 8.2 6 12 4.8 8.2 1 7l3.8-1.2zM17 2v4m-2-2h4m1 11v5m-2.5-2.5h5"/>',

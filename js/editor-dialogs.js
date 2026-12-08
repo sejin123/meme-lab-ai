@@ -1,5 +1,6 @@
-import { RATIOS, setAspect, copy, downloadProject, renderProject } from './render.js';
+import { RATIOS, setAspect, copy, downloadProject, renderProject, layoutSlots } from './render.js';
 import { node, field, button, select, popup } from './editor-ui.js';
+import { imageCreditLine } from './ui.js';
 
 export function exportDialog(p, notify) {
   const body = node('div', 'ed-dialog-body'),
@@ -55,6 +56,15 @@ export function exportDialog(p, notify) {
     qfield,
     save,
   );
+  if (p.layout !== 'chat') {
+    const sources = new Set();
+    for (const { credit } of p.images.slice(0, layoutSlots(p).length)) {
+      if (credit && !sources.has(credit.sourceUrl)) {
+        body.append(imageCreditLine(credit));
+        sources.add(credit.sourceUrl);
+      }
+    }
+  }
   const d = popup('이미지 다운로드', body);
 }
 async function clipboard(value, notify) {

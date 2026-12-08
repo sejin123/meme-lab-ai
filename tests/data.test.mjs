@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { CATEGORIES, CHARACTERS, TEMPLATES } from '../js/catalog.js';
 import { recommendOffline, randomTemplate } from '../js/rules.js';
-import { createProject, validateProject } from '../js/project.js';
+import { createProject, validateProject, validateImageCredit } from '../js/project.js';
 import { serializeProject, importProject } from '../js/storage.js';
 
 test('12 licensed source illustrations and at least 5 templates per category', async () => {
@@ -80,4 +80,23 @@ test('invalid import rejected without side effects', async () => {
     await assert.rejects(importProject(JSON.stringify({ ...project, ...patch })));
   }
   assert.equal(serializeProject(project), stable);
+});
+
+test('an embedded search image keeps its credit through JSON; only source and license links are accepted', () => {
+  const credit = {
+    title: 'Sleeping cat', author: 'A photographer', provider: 'Wikimedia Commons',
+    license: 'CC0', licenseUrl: 'https://creativecommons.org/publicdomain/zero/1.0/',
+    sourceUrl: 'https://commons.wikimedia.org/wiki/File:Sleeping_cat.jpg',
+  };
+  const p = createProject({ image: 'data:image/png;base64,YQ==' });
+  p.images[0].credit = credit;
+  assert.deepEqual(validateProject(JSON.parse(serializeProject(p))).images[0].credit, credit);
+  for (const changes of [
+    { author: [] }, { title: '' }, { provider: 'unknown' },
+    { sourceUrl: 'https://commons.wikimedia.org.example.org/wiki/File:cat.jpg' },
+    { sourceUrl: 'https://commons.wikimedia.org/wiki/Special:Redirect' },
+    { sourceUrl: 'javascript:alert(1)' }, { license: 'unknown' }, { licenseUrl: 'https://example.org/' },
+  ]) assert.throws(() => validateImageCredit({ ...credit, ...changes }));
+  p.images[0].src = 'original-01';
+  assert.throws(() => validateProject(p));
 });

@@ -285,6 +285,25 @@ function ensureKeys(o, keys) {
   if (!o || typeof o !== 'object' || Array.isArray(o) || Object.keys(o).some((k) => !keys.includes(k)))
     fail();
 }
+export function validateImageCredit(credit) {
+  ensureKeys(credit, ['provider', 'title', 'author', 'sourceUrl', 'license', 'licenseUrl']);
+  if (credit.provider !== 'Wikimedia Commons') fail();
+  for (const [key, max] of [['title', 220], ['author', 160], ['sourceUrl', 2048]]) {
+    checkText(credit[key], max);
+    if ((key !== 'author' && !credit[key].trim()) || /[\u0000-\u001f\u007f]/.test(credit[key])) fail();
+  }
+  let url;
+  try { url = new URL(credit.sourceUrl); } catch { fail(); }
+  if (url.origin !== 'https://commons.wikimedia.org' || url.username || url.password || url.search || url.hash ||
+      !/^\/wiki\/File:.+/.test(url.pathname)) fail();
+  const licenses = {
+    CC0: 'https://creativecommons.org/publicdomain/zero/1.0/',
+    'Public domain': 'https://creativecommons.org/publicdomain/mark/1.0/',
+  };
+  if (typeof credit.license !== 'string' || !Object.hasOwn(licenses, credit.license) ||
+      licenses[credit.license] !== credit.licenseUrl) fail();
+  return { ...credit };
+}
 export function validateProject(p) {
   ensureKeys(p, [
     'schemaVersion',
@@ -357,6 +376,7 @@ export function validateProject(p) {
     ensureKeys(im, [
       'id',
       'src',
+      'credit',
       'fit',
       'x',
       'y',
@@ -370,6 +390,10 @@ export function validateProject(p) {
     ]);
     checkId(im.id, ids);
     if (!imageSourceOk(im.src)) fail();
+    if (im.credit !== undefined) {
+      if (!im.src.startsWith('data:image/')) fail();
+      validateImageCredit(im.credit);
+    }
     if (im.fit !== undefined && !['contain', 'cover'].includes(im.fit)) fail();
     for (const k of ['x', 'y', 'opacity', 'cropX', 'cropY']) checkNum(im[k], 0, 1);
     checkNum(im.scale, 0.1, 5);

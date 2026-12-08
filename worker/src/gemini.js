@@ -1,4 +1,7 @@
-import { comedyResponseSchema, drawingPrompt, illustratedResponseSchema, imageComedyPrompt, responseSchema, systemPrompt } from './prompt.js';
+import {
+  comedyResponseSchema, drawingPrompt, illustratedResponseSchema, imageComedyPrompt,
+  responseSchema, searchComedyPrompt, searchResponseSchema, systemPrompt,
+} from './prompt.js';
 import { ApiError, normalizeResponse } from './validation.js';
 
 const copyKeys = ['title', 'topText', 'bottomText', 'extraTexts', 'speechBubbles', 'caption', 'hashtags'];
@@ -17,16 +20,22 @@ const designKeys = [
 ];
 export async function callGemini(env, input, signal, fetcher = fetch, timeout) {
   const { image, text, humor, category, intensity, aspectRatio, instruction, previous } = input;
-  const draw = !image && (input.includeIllustration ?? !previous);
-  const useImageModel = draw && input.useImageModel === true && typeof env.SCENE_AI?.run === 'function';
-  const timer = AbortSignal.timeout(timeout ?? (draw ? 43_000 : 30_000));
+  const newScene = !image && (input.includeIllustration ?? !previous);
+  const timer = AbortSignal.timeout(timeout ?? (newScene ? 43_000 : 30_000));
   const requestSignal = signal ? AbortSignal.any([signal, timer]) : timer;
   let prompt = systemPrompt;
   let schema = responseSchema;
-  if (useImageModel) {
+  let scene = 'none';
+  if (newScene && input.visualMode === 'search') {
+    scene = 'search';
+    prompt = searchComedyPrompt;
+    schema = searchResponseSchema;
+  } else if (newScene && input.useImageModel === true && typeof env.SCENE_AI?.run === 'function') {
+    scene = 'image';
     prompt = imageComedyPrompt;
     schema = comedyResponseSchema;
-  } else if (draw) {
+  } else if (newScene) {
+    scene = 'vector';
     prompt += '\n' + drawingPrompt;
     schema = illustratedResponseSchema;
   }
@@ -85,9 +94,7 @@ export async function callGemini(env, input, signal, fetcher = fetch, timeout) {
           .map((p) => p.text ?? '')
           .join(''),
       ),
-      draw,
-      useImageModel,
-      Boolean(previous && instruction === '스타일만 다시 생성'),
+      { scene, keepCopy: Boolean(previous && instruction === '스타일만 다시 생성') },
     );
     for (const meme of result.memes) {
       meme.aspectRatio = aspectRatio;

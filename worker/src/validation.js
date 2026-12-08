@@ -124,6 +124,8 @@ export function validateRequest(body) {
   if (body.useImageModel !== undefined && typeof body.useImageModel !== 'boolean')
     bad('이미지 모델 사용 옵션을 확인해 주세요.');
   const includeIllustration = !image && (body.includeIllustration ?? !previous);
+  const requestedMode = pick(body.visualMode, ['draw', 'search'], 'draw');
+  const visualMode = includeIllustration ? requestedMode : 'draw';
   return {
     requestId: body.requestId,
     text,
@@ -132,7 +134,8 @@ export function validateRequest(body) {
     instruction,
     previous,
     includeIllustration,
-    useImageModel: includeIllustration && body.useImageModel === true,
+    visualMode,
+    useImageModel: includeIllustration && visualMode === 'draw' && body.useImageModel === true,
     category: pick(body.category, categories, '자동 선택'),
     humor: pick(body.humor, humorStyles, '공감형'),
     aspectRatio: pick(body.aspectRatio, ids.aspectRatio, '1:1'),
@@ -206,9 +209,22 @@ function normalizeJoke(joke, index, category) {
   });
 }
 
-export function normalizeResponse(raw, includeIllustration = false, useImageModel = false, keepCopy = false) {
+function normalizeQueries(raw) {
+  const invalid = () => { throw new ApiError(502, '장면에 맞는 사진 검색어를 만들지 못했습니다.'); };
+  if (!Array.isArray(raw) || raw.length < 2 || raw.length > 3) invalid();
+  const queries = raw.map(query => {
+    if (typeof query !== 'string' || query.length > 72) invalid();
+    const words = query.trim().replace(/ +/g, ' ');
+    if (!/^[a-z]+(?:[ -][a-z]+){0,6}$/.test(words)) invalid();
+    return words;
+  });
+  if (new Set(queries).size !== queries.length) invalid();
+  return queries;
+}
+
+export function normalizeResponse(raw, { scene = 'none', keepCopy = false } = {}) {
   if (!object(raw) || !object(raw.analysis)) upstream();
-  const compact = useImageModel && raw.jokes !== undefined;
+  const compact = scene === 'search' || (scene === 'image' && raw.jokes !== undefined);
   const drafts = compact ? raw.jokes : raw.memes;
   if (!Array.isArray(drafts) || drafts.length !== 5) upstream();
   const memes = compact
@@ -227,6 +243,10 @@ export function normalizeResponse(raw, includeIllustration = false, useImageMode
     memes,
     generationMode: 'ai',
   };
+  if (scene === 'search') {
+    result.searchQueries = normalizeQueries(raw.searchQueries);
+    return result;
+  }
   // Internal scene description for a text-to-image provider, independent of the vector geometry.
   // Old responses can use the original illustration when no usable brief is available.
   if (typeof raw.imageBrief === 'string' && raw.imageBrief.length <= 1200) {
@@ -238,11 +258,11 @@ export function normalizeResponse(raw, includeIllustration = false, useImageMode
       (brief.match(/[a-z]+/gi)?.length ?? 0) >= 12
     ) result.imageBrief = brief;
   }
-  if (includeIllustration) {
+  if (scene === 'vector' || scene === 'image') {
     try {
       result.illustration = validateIllustration(raw.illustration);
     } catch {
-      if (!useImageModel || !result.imageBrief)
+      if (scene !== 'image' || !result.imageBrief)
         throw new ApiError(502, '상황에 맞는 그림을 완성하지 못했습니다. 기기 내 추천을 사용할 수 있습니다.');
     }
   }

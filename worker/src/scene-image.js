@@ -6,7 +6,7 @@ function validSize(width, height) {
 }
 
 // Accept a bounded raster returned by the binding. Never fetch an image URL from a model.
-function imageDataUrl(encoded) {
+export function imageDataUrl(encoded) {
   if (typeof encoded !== 'string' || !encoded.length || encoded.length > 4 * Math.ceil(MAX_BYTES / 3) ||
       encoded.length % 4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) return null;
   const bytes = atob(encoded);

@@ -1,4 +1,4 @@
-import { createProject, renderProject, downloadProject, readImage, loadImage, makeImage, STYLES } from './render.js';
+import { createProject, renderProject, downloadProject, readImage, loadImage, makeImage, validateImageCredit, STYLES } from './render.js';
 import { mountEditor } from './editor.js';
 import { composeAIRecommendation } from './recommendation-layout.js';
 import { CATEGORIES, CHARACTERS, TEMPLATES } from './catalog.js';
@@ -27,6 +27,7 @@ import {
   nameDialog,
   setPreference,
   loadPreference,
+  imageCreditLine,
 } from './ui.js';
 
 const styles = [
@@ -70,13 +71,21 @@ let status = { available: false },
   pageEpoch = 0,
   uploadBusy = false;
 let writeQueue = Promise.resolve(),
-  draftTimer = 0,
-  consented = false;
+  draftTimer = 0;
+const consentedModes = new Set();
 const favorites = new Map();
 initIcons();
 function message(str = '') {
   $('form-msg').textContent = str;
   $('form-msg').hidden = !str;
+  $('search-recovery').hidden = true;
+}
+function refreshVisualMode() {
+  $('visual-mode').disabled = Boolean(job) || uploadBusy || photos.length > 0;
+  const note = photos.length ? '등록한 사진을 우선 사용합니다.' :
+    $('visual-search').checked ? '위키미디어 공용에서 이용 조건을 확인한 사진을 찾습니다.' : '';
+  $('visual-mode-note').textContent = note;
+  $('visual-mode-note').hidden = !note;
 }
 function count() {
   $('count').textContent = $('prompt').value.length.toLocaleString() + ' / 1,000';
@@ -123,7 +132,7 @@ function paintStyles() {
 }
 function paintPhotos() {
   $('photos').replaceChildren(
-    ...photos.map((src, i) => {
+    ...photos.map(({ src }, i) => {
       const b = btn(
         '',
         () => {
@@ -140,17 +149,19 @@ function paintPhotos() {
       return b;
     }),
   );
+  refreshVisualMode();
 }
 async function addPhotos(files) {
   if (uploadBusy) return;
   uploadBusy = true;
+  refreshVisualMode();
   $('generate').disabled = true;
   $('random').disabled = true;
   message('사진의 형식과 크기를 확인하고 있습니다.');
   try {
     if (files.length + photos.length > 12) throw Error('한 작업에 사진을 최대 12장까지 등록할 수 있습니다.');
     const added = [];
-    for (const f of files) added.push(await readImage(f));
+    for (const f of files) added.push({ src: await readImage(f) });
     photos.push(...added);
     paintPhotos();
     message();
@@ -159,6 +170,7 @@ async function addPhotos(files) {
   } finally {
     $('photo').value = '';
     uploadBusy = false;
+    refreshVisualMode();
     $('generate').disabled = Boolean(job);
     $('random').disabled = Boolean(job);
   }
@@ -222,9 +234,12 @@ async function openProject(p, id = null) {
   if (location.hash === '#editor') await route();
   else location.hash = 'editor';
 }
-function projectFrom(m, input = [], mode = 'manual', { isPhoto = input.length > 0, background, imageRatio } = {}) {
+function projectFrom(m, input = [], mode = 'manual', { isPhoto = input.length > 0, background, imageRatio, imageCredits = [] } = {}) {
   const p = createProject({ ...m, image: input[0], generationMode: mode });
   if (input.length > 1) p.images.push(...input.slice(1).map(makeImage));
+  p.images.forEach((image, i) => {
+    if (imageCredits[i]) image.credit = validateImageCredit(imageCredits[i]);
+  });
   if (!input.length) p.background = CHARACTERS.find((c) => c.id === m.baseImageId)?.color || p.background;
   if (m.background && /^#[0-9a-f]{6}$/i.test(m.background)) p.background = m.background;
   if (typeof background === 'string' && /^#[0-9a-f]{6}$/i.test(background)) p.background = background;
@@ -329,7 +344,7 @@ async function route() {
             .map((l) => l.text)
             .join(' / ');
           $('prompt').value = (text || p.title).slice(0, 1000);
-          photos = p.images.map((i) => i.src).filter((s) => s.startsWith('data:image/'));
+          photos = p.images.filter((im) => im.src.startsWith('data:image/')).map(({ src, credit }) => ({ src, credit }));
           $('ratio').value = p.aspectRatio;
           paintPhotos();
           count();
@@ -352,10 +367,13 @@ function getInputs() {
     category: $('category').value,
     intensity: Number($('intensity').value),
     aspectRatio: $('ratio').value,
-    images: [...photos],
+    visualMode: !photos.length && $('visual-search').checked ? 'search' : 'draw',
+    images: photos.map((im) => im.src),
+    imageCredits: photos.map((im) => im.credit),
   };
 }
 function busy(on) {
+  refreshVisualMode();
   $('generate').disabled = on;
   $('random').disabled = on;
   $('cancel-generate').hidden = !on;
@@ -364,17 +382,21 @@ function busy(on) {
     .querySelectorAll('.regenerate button')
     .forEach((b) => (b.disabled = on));
 }
-async function consent() {
-  if (consented) return true;
+async function consent(visualMode = 'draw') {
+  if (consentedModes.has(visualMode)) return true;
+  const search = visualMode === 'search';
   const agree = await decision(
-    'Gemini로 밈을 만들까요?',
-    '문구와 첫 번째 사진의 축소본을 Cloudflare Workers를 거쳐 Google Gemini로 보냅니다. 사진 없이 새 그림을 만들 때는 Gemini가 작성한 장면 설명을 Cloudflare의 이미지 생성 모델에도 보낼 수 있습니다. 무료 Gemini 서비스의 입력과 결과는 제품 개선과 사람의 검토에 사용될 수 있으므로 개인정보나 민감한 사진은 제외해 주세요.',
+    search ? '인터넷에서 사진을 찾을까요?' : 'Gemini로 밈을 만들까요?',
+    (search
+      ? '입력한 문구를 Cloudflare Workers를 거쳐 Google Gemini에 보내 자막과 검색어를 만듭니다. 검색어는 위키미디어 공용(Wikimedia Commons) 검색 API로 보냅니다. '
+      : '문구와 첫 번째 사진의 축소본을 Cloudflare Workers를 거쳐 Google Gemini로 보냅니다. 사진 없이 새 그림을 만들 때는 Gemini가 작성한 장면 설명을 Cloudflare의 이미지 생성 모델에도 보낼 수 있습니다. ') +
+    '무료 Gemini 서비스의 입력과 결과는 제품 개선과 사람의 검토에 사용될 수 있으므로 개인정보나 민감한 사진은 제외해 주세요.',
     [
-      [false, '기기에서만 추천'],
-      [true, '동의하고 생성', 'primary'],
+      [false, search ? '검색 취소' : '기기에서만 추천'],
+      [true, search ? '동의하고 검색' : '동의하고 생성', 'primary'],
     ],
   );
-  if (agree) consented = true;
+  if (agree) consentedModes.add(visualMode);
   return agree;
 }
 async function recommendPost(project) {
@@ -412,7 +434,7 @@ async function recommendPost(project) {
         try {
           const token = await requestTurnstileToken(host, status.turnstileSiteKey, { signal });
           batch = await generateMemes(
-            { ...input, image: input.images[0], includeIllustration: false, consent: true, turnstileToken: token },
+            { ...input, visualMode: 'draw', image: input.images[0], includeIllustration: false, consent: true, turnstileToken: token },
             { signal },
           );
           mode = 'Gemini 추천';
@@ -457,28 +479,46 @@ async function recommendPost(project) {
     job = null;
   }
 }
-async function sceneFromResult(result) {
+async function sceneFromResult(result, searching) {
   const src = result.sceneImage;
-  const background = result.illustration?.background;
+  const background = searching ? undefined : result.illustration?.background;
+  let credit;
+  if (searching) {
+    try { credit = validateImageCredit(result.imageCredit); }
+    catch { throw Error('사진의 출처와 이용 조건을 확인할 수 없습니다. 다시 검색해 주세요.'); }
+  }
   if (typeof src === 'string' && src.length <= 4 * Math.ceil((4 * 1024 * 1024) / 3) + 32 &&
       /^data:image\/(?:jpeg|png);base64,/.test(src)) {
     try {
       const image = await loadImage(src);
       if (Math.max(image.naturalWidth, image.naturalHeight) <= 4096 && image.naturalWidth * image.naturalHeight <= 8_000_000) {
-        return { image: src, imageRatio: image.naturalWidth / image.naturalHeight, background, kind: 'raster' };
+        return { image: src, imageRatio: image.naturalWidth / image.naturalHeight, background, kind: searching ? 'search' : 'raster', credit };
       }
     } catch {
       // A damaged optional raster must not discard the captions or the validated illustration.
     }
   }
+  if (searching) throw Error('검색한 사진을 열 수 없습니다. 다시 검색해 주세요.');
   if (!result.illustration) throw new Error('상황에 맞는 그림을 받지 못했습니다.');
   return { image: renderIllustration(result.illustration), background, imageRatio: 4 / 3, kind: 'illustration' };
+}
+function searchFailure(reason, opts) {
+  if (!opts.scene) $('results').hidden = true;
+  message(reason || '인터넷 사진 검색에 연결하지 못했습니다.');
+  $('search-recovery').hidden = false;
+  $('retry-search').onclick = () => {
+    $('source').value = 'auto';
+    refreshMode();
+    generate(opts);
+  };
+  $('form-msg').scrollIntoView({ block: 'nearest' });
 }
 async function generate(opts = {}) {
   if (job || uploadBusy) return;
   const input = opts.input || getInputs(),
     instruction = opts.instruction || '',
-    previous = opts.previous || null;
+    previous = opts.previous || null,
+    searching = !input.images.length && input.visualMode === 'search';
   if (!input.text && !input.images.length) {
     message('사진을 올리거나 상황을 한 줄 입력해 주세요.');
     $('prompt').focus();
@@ -497,9 +537,9 @@ async function generate(opts = {}) {
       if (!status.available) status = await getAIStatus({ signal: controller.signal });
       refreshMode();
       if (status.available) {
-        const agree = await consent();
+        const agree = await consent(searching ? 'search' : 'draw');
         controller.signal.throwIfAborted();
-        if (agree === null) return;
+        if (agree === null && !searching) return;
         if (agree) {
           const verify = el('div');
           $('form-msg').before(verify);
@@ -507,7 +547,7 @@ async function generate(opts = {}) {
             const token = await requestTurnstileToken(verify, status.turnstileSiteKey, {
               signal: controller.signal,
             });
-            const drawScene = !input.images.length &&
+            const newScene = !input.images.length &&
               (!scene || instruction === '다른 밈 만들기' || instruction === '랜덤 생성');
             const result = await generateMemes(
               {
@@ -515,14 +555,14 @@ async function generate(opts = {}) {
                 image: input.images[0] || null,
                 instruction,
                 previous,
-                includeIllustration: drawScene,
-                useImageModel: drawScene,
+                includeIllustration: newScene,
+                useImageModel: newScene && !searching,
                 consent: true,
                 turnstileToken: token,
               },
               { signal: controller.signal },
             );
-            if (drawScene) scene = await sceneFromResult(result);
+            if (newScene) scene = await sceneFromResult(result, searching);
             batch = result;
             mode = 'ai';
           } catch (e) {
@@ -531,10 +571,14 @@ async function generate(opts = {}) {
           } finally {
             verify.remove();
           }
-        } else reason = '외부 전송 없이 이 기기에서 추천했습니다.';
-      } else reason = status.message;
+        } else reason = searching ? '사진 검색을 취소했습니다.' : '외부 전송 없이 이 기기에서 추천했습니다.';
+      } else reason = searching ? '사진 검색 서비스에 연결할 수 없습니다. 잠시 후 다시 검색해 주세요.' : status.message;
     }
     if (!batch) {
+      if (searching) {
+        searchFailure(reason || '사진 검색에는 온라인 연결이 필요합니다. 다시 검색하거나 그림 그리기를 선택해 주세요.', opts);
+        return;
+      }
       const stats =
         input.images.length && rules.analyzeImage ? await rules.analyzeImage(input.images[0]) : null;
       batch = await rules.recommendOffline({ ...input, imageStats: stats, action: instruction, previous });
@@ -543,8 +587,8 @@ async function generate(opts = {}) {
     const next = batch.memes.map((m) => ({
       m,
       p: scene
-        ? projectFrom(m, [scene.image], mode, { isPhoto: false, background: scene.background, imageRatio: scene.imageRatio })
-        : projectFrom(m, input.images, mode),
+        ? projectFrom(m, [scene.image], mode, { isPhoto: false, background: scene.background, imageRatio: scene.imageRatio, imageCredits: [scene.credit] })
+        : projectFrom(m, input.images, mode, { imageCredits: input.imageCredits }),
     }));
     await showResults(next, mode, reason, input, scene, controller.signal);
     controller.signal.throwIfAborted();
@@ -553,7 +597,9 @@ async function generate(opts = {}) {
       block: 'start',
     });
   } catch (e) {
-    message(controller.signal.aborted ? '생성을 취소했습니다.' : e.message);
+    if (controller.signal.aborted) message('생성을 취소했습니다.');
+    else if (searching) searchFailure(e.message, opts);
+    else message(e.message);
   } finally {
     if (job === controller) {
       job = null;
@@ -656,16 +702,18 @@ async function showResults(items, mode, reason, input, scene, signal) {
       'refresh',
     ),
   );
-  const imageNote = scene
-    ? scene.kind === 'raster'
-      ? 'Cloudflare 이미지 모델로 만든 장면에 다섯 가지 자막을 붙였습니다.'
-      : 'Gemini가 구성한 간단한 일러스트에 다섯 가지 자막을 붙였습니다.'
-    : input.images.length
-      ? '올린 사진에 자막을 붙였습니다.'
-      : '기기에 저장된 기본 일러스트를 사용했습니다.';
+  const sceneNotes = {
+    search: '위키미디어 공용에서 찾은 사진에 다섯 가지 자막을 붙였습니다.',
+    raster: 'Cloudflare 이미지 모델로 만든 장면에 다섯 가지 자막을 붙였습니다.',
+    illustration: 'Gemini가 구성한 간단한 일러스트에 다섯 가지 자막을 붙였습니다.',
+  };
+  const credits = items[0].p.images.map((im) => im.credit).filter(Boolean);
+  const imageNote = scene ? sceneNotes[scene.kind] :
+    credits.length ? '선택한 사진에 자막을 붙였습니다.' :
+    input.images.length ? '올린 사진에 자막을 붙였습니다.' : '기기에 저장된 기본 일러스트를 사용했습니다.';
   const note = el('p', 'result-note', [reason, imageNote].filter(Boolean).join(' '));
   signal.throwIfAborted();
-  $('results').replaceChildren(header, note, grid, regen);
+  $('results').replaceChildren(header, note, ...credits.map(imageCreditLine), grid, regen);
   $('results').hidden = false;
 }
 function randomMeme() {
@@ -676,12 +724,13 @@ function randomMeme() {
   lastRandom = m.id;
   $('prompt').value = m.topText;
   count();
-  return generate({ local: true, input: { ...getInputs(), category: m.category }, instruction: '랜덤 생성' });
+  const input = { ...getInputs(), category: m.category };
+  return generate({ local: input.visualMode !== 'search', input, instruction: '랜덤 생성' });
 }
 function info() {
   const list = el('ol', 'info-list');
   for (const text of [
-    '상황을 적으면 그에 맞는 그림과 자막을 만듭니다. 내 사진으로 만들려면 사진도 올리세요.',
+    '상황을 적고 AI로 그림을 그리거나 인터넷에서 사진을 찾는 방법을 선택하세요. 직접 올린 사진이 있으면 그 사진을 사용합니다.',
     '생성 버튼을 누르면 시안 5개가 나옵니다. AI가 연결되어 있으면 외부 전송 여부를 먼저 선택합니다.',
     '시안을 편집기로 열어 자막을 끌어 옮기고 필터나 스티커를 추가하세요.',
     '화면 비율을 선택해 PNG·JPEG로 다운로드하세요. 내 작업에 저장하거나 JSON으로 백업할 수 있습니다.',
@@ -694,7 +743,8 @@ function privacy() {
   for (const text of [
     '이미지 편집과 규칙 기반 추천은 브라우저 안에서 처리합니다. 임시 작업과 템플릿은 이 기기의 IndexedDB에 보관합니다.',
     '동의 후 AI 생성을 실행하면 문구와 위치 메타데이터를 제거한 첫 번째 사진의 축소본이 Cloudflare Workers를 거쳐 Google Gemini로 전송됩니다.',
-    '사진 없이 새 장면을 요청하면 Gemini가 작성한 장면 설명을 Cloudflare 이미지 생성 모델에 보낼 수 있습니다. 해당 모델을 이용할 수 없으면 Gemini의 일러스트를 표시합니다.',
+    '그림 그리기를 선택하면 Gemini가 작성한 장면 설명을 Cloudflare 이미지 생성 모델에 보낼 수 있습니다. 해당 모델을 이용할 수 없으면 Gemini의 일러스트를 표시합니다.',
+    '인터넷 사진 찾기를 선택하면 Gemini가 작성한 검색어를 위키미디어 공용 검색 API로 보냅니다. 검색한 사진의 출처와 이용 조건을 결과와 편집 작업에 표시합니다.',
     '무료 Gemini 서비스는 입력과 출력을 서비스 개선에 이용할 수 있으며 사람이 검토할 수 있습니다. 민감한 정보는 제외해 주세요.',
     '직접 만든 기본 일러스트와 SIL OFL 글꼴을 사용합니다. 업로드하는 사진의 이용 권한을 확인해 주세요.',
   ])
@@ -713,6 +763,16 @@ $('prompt').oninput = () => {
   message();
 };
 $('photo').onchange = (e) => addPhotos([...e.target.files]);
+$('visual-mode').onchange = () => {
+  refreshVisualMode();
+  message();
+};
+$('switch-draw').onclick = () => {
+  $('visual-draw').checked = true;
+  refreshVisualMode();
+  message('그림 그리기로 전환했습니다. 밈 시안 생성하기를 눌러 주세요.');
+  $('generate').focus();
+};
 for (const type of ['dragover', 'dragleave', 'drop'])
   $('dropzone').addEventListener(type, (e) => {
     e.preventDefault();
@@ -755,6 +815,7 @@ $('modal').onclick = (e) => {
 };
 window.addEventListener('hashchange', route);
 paintStyles();
+refreshVisualMode();
 showPicks((m) => openProject(projectFrom(m)));
 route();
 getAIStatus().then((s) => {

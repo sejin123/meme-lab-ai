@@ -731,3 +731,11 @@
     opacity: 1;
   }
 }
+.image-credit {
+  margin: .5rem 0;
+  color: #514b5e;
+  font-size: .82rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.image-credit a { color: #55306e; text-underline-offset: .14em; }
