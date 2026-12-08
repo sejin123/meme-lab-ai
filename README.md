@@ -14,7 +14,7 @@ node scripts/serve.mjs
 
 브라우저에서 [로컬 밈 스튜디오](http://127.0.0.1:4173/)를 엽니다. 다른 포트는 `node scripts/serve.mjs 4174`처럼 지정합니다. ES 모듈·IndexedDB·서비스 워커를 사용하므로 HTTP 서버에서 실행하세요. Chrome에서 데스크톱 및 모바일 폭으로 검증했습니다.
 
-기본 구성은 **기기 내 규칙 추천**입니다. 문구만·사진만·두 입력을 함께 사용할 수 있습니다. 입력과 유머 스타일을 선택하고 **밈 시안 생성하기**를 누르면 실제로 합성한 시안 5개가 나타납니다. 무작위 문구로 시작하려면 **랜덤 밈**, 수동 편집을 시작하려면 **직접 만들기**를 선택합니다.
+공개 앱은 **자동 추천**에서 Gemini를 사용합니다. 문구나 사진을 넣고 **밈 시안 생성하기 → 동의하고 생성**을 선택하면 입력을 전송합니다. **기기에서만 추천**을 선택하거나 하루 한도에 도달하면 기기 내 규칙으로 시안 5개를 만듭니다. 위 명령으로 연 로컬 앱은 기기 내 추천으로 시작합니다.
 
 ## 기능
 
@@ -36,16 +36,16 @@ node scripts/serve.mjs
 백엔드는 Cloudflare Workers에서 실행합니다. `GET /api/status`가 준비 상태를 반환하고, `POST /api/generate`가 Gemini 멀티모달 모델에 문구와 축소 이미지를 보내 구조화된 시안 5개를 한 번에 요청합니다. 시안 미리보기와 원클릭 다운로드는 현재 편집 중인 초안을 유지합니다.
 
 1. Google AI Studio에서 **결제 미연결 무료 프로젝트**를 선택하고 해당 계정의 현재 무료 모델과 한도를 확인합니다. 개발 시점 공식 문서에서 확인한 모델 ID는 `gemini-3.1-flash-lite`입니다. [API 키 관리](https://aistudio.google.com/apikey) · [모델 사양](https://ai.google.dev/gemini-api/docs/models/gemini-3.1-flash-lite) · [요금표](https://ai.google.dev/gemini-api/docs/pricing#gemini-3.1-flash-lite)
-2. `worker/wrangler.toml`의 `GEMINI_MODEL`, `ALLOWED_ORIGINS`, `GLOBAL_DAILY_LIMIT`, `GLOBAL_MINUTE_LIMIT`를 설정합니다. 전역 일일 한도의 초기값은 0입니다. 계정에서 확인한 무료 잔여량보다 낮은 양의 값으로 설정해야 실제 AI 호출이 활성화됩니다.
+2. `worker/wrangler.toml`의 `env.production.vars`에서 모델, 허용할 사이트, 사용 한도를 확인합니다. 공개 환경에서는 `https://sejin123.github.io`의 요청을 허용하며, 앱 전체의 Gemini 호출 한도는 하루 1회입니다. 로컬 환경은 별도로 설정합니다.
 3. `worker` 폴더에서 의존성을 설치하고 Cloudflare에 로그인합니다. 다음 명령은 Worker 배포 및 Secret 등록까지 포함합니다. 키는 Wrangler의 숨겨진 입력창에 입력합니다.
 
 ```sh
 cd worker
 npm ci
 npx wrangler login
-npx wrangler deploy --dry-run
+npx wrangler deploy --env production --dry-run
 npm run deploy
-npx wrangler secret put GEMINI_API_KEY
+npx wrangler secret put GEMINI_API_KEY --env production
 ```
 
 4. 배포 출력의 Worker HTTPS 주소를 루트 `js/config.js`의 `WORKER_URL`에 넣고 프런트엔드를 배포합니다. 실제 프런트엔드의 Origin을 Worker의 허용 목록에 등록합니다. Pages 프로젝트 하위 경로는 Origin에서 제외합니다.
@@ -86,7 +86,7 @@ npx wrangler secret put GEMINI_API_KEY
 - 입력 사진은 1장당 12MiB, 최대 12장, 4천만 화소, 한 변 20,000px 이하입니다. 편집용 이미지는 긴 변 3,072px 이내로 재인코딩하며 적용한 필터는 이 편집 원본을 보존합니다.
 - AI 분석은 첫 번째 사진 한 장을 사용합니다. 비교·4컷용 추가 사진은 기기에 보관합니다. 익명 접속 제한은 공유망에서 합산될 수 있습니다.
 - 실제 기종별 터치감과 OS별 이모지 모양에는 차이가 있을 수 있습니다. 검사 환경에서는 각 이미지의 미리보기와 다운로드 픽셀이 일치했습니다. 첫 정상 로딩 및 캐시 설치 후 오프라인에서 다시 열 수 있습니다.
-- 로컬에서는 등록한 키로 Gemini 모델에 접근할 수 있고 앱의 연결 표시를 확인했습니다. 생성 품질·계정별 잔여량은 별도 검사 항목입니다. 공개 프런트엔드는 운영 Worker 주소를 설정하기 전까지 기기 내 추천과 수동 편집을 제공합니다. 공개 게시 상태는 [제출 현황](SUBMISSION.md)에 기록합니다.
+- 공개 앱에서 사용하는 Worker는 앱 전체에서 하루 1회의 생성 요청을 받습니다. 한도는 미국 태평양 시간 자정에 갱신됩니다. [Worker 상태](https://meme-lab-ai.meme-lab-ai-worker.workers.dev/api/status) · [AI 검증 기록](tests/ai-tests.md)
 
 ## 예제
 

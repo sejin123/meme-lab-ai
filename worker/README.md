@@ -26,8 +26,8 @@ node test/browser.mjs
 | wrangler.toml 변수 | 설정 방법 |
 |---|---|
 | `GEMINI_MODEL` | 검토한 모델 ID는 `gemini-3.1-flash-lite`입니다. 모델 교체 시 무료 가격·기능을 다시 확인하고 `src/index.js`의 허용 목록 및 호환성을 함께 갱신합니다. |
-| `ALLOWED_ORIGINS` | 로컬 기본값은 localhost 및 127.0.0.1의 4173 포트입니다. 운영에서는 실제 Pages 주소에서 경로를 뺀 `https://계정명.github.io`만 등록합니다. 여러 Origin은 쉼표로 구분합니다. |
-| `GLOBAL_DAILY_LIMIT` | 기본 0이면 AI 호출이 꺼집니다. 실제 확인한 무료 RPD 중 이 앱에 할당할 양보다 작은 양의 정수를 지정합니다. |
+| `ALLOWED_ORIGINS` | 로컬 기본값은 localhost 및 127.0.0.1의 4173 포트입니다. `production` 환경은 공개 Pages의 Origin인 `https://sejin123.github.io`만 허용합니다. |
+| `GLOBAL_DAILY_LIMIT` | 로컬 기본값 0은 AI 호출을 끕니다. `production` 환경의 검증 예산은 서비스 전체 하루 1회입니다. 예산을 변경할 때는 현재 계정의 무료 RPD를 확인합니다. |
 | `CLIENT_DAILY_LIMIT` | 기본 5회입니다. Cloudflare가 확인한 연결 IP의 HMAC을 사용해 제한합니다. 공유망은 한도를 공유하며 네트워크 이동 시 식별값이 바뀔 수 있습니다. |
 | `GLOBAL_MINUTE_LIMIT` | 기본 2회로, 최근 60초를 집계합니다. 계정의 RPM과 입력 토큰 예산 중 작은 쪽을 기준으로 낮춰 설정합니다. |
 | `MIN_INTERVAL_SECONDS` | 동일 연결에서 최소 5초입니다. |
@@ -42,11 +42,11 @@ Windows에서는 프로젝트 루트에서 `pwsh -NoProfile -File ./scripts/conn
 ## Worker 배포와 Pages 연결
 
 1. `worker` 폴더에서 `npx wrangler login`으로 자신의 Cloudflare 계정을 인증합니다.
-2. `wrangler.toml`의 이름, Pages Origin, 무료 일일·분당 예산을 확인합니다. `npx wrangler deploy --dry-run`으로 번들과 `QUOTA` 바인딩을 검증한 뒤 `npm run deploy`로 Worker와 SQLite Durable Object 마이그레이션을 배포합니다.
-3. `npx wrangler secret put GEMINI_API_KEY`를 실행한 뒤 로컬 숨김 입력창에 키를 입력합니다. Turnstile을 활성화한 경우 `npx wrangler secret put TURNSTILE_SECRET_KEY`도 실행합니다. 빌링·모델 변경 또는 유료 전환을 자동화하는 코드는 없습니다.
+2. `npx wrangler deploy --env production --dry-run`으로 대상 설정과 번들을 확인합니다. `npm run deploy`는 `wrangler deploy --env production`을 실행해 기존 이름 `meme-lab-ai`로 배포합니다. 운영 환경은 `QUOTA` 바인딩을 명시하고 최상위 `v1` 마이그레이션에서 SQLite 클래스 `Quota`를 상속합니다.
+3. `npx wrangler secret put GEMINI_API_KEY --env production`을 실행한 뒤 숨김 입력창에 키를 입력합니다. Turnstile을 활성화할 때는 `env.production.vars.TURNSTILE_SITE_KEY`를 설정하고 `npx wrangler secret put TURNSTILE_SECRET_KEY --env production`으로 비공개 키를 등록합니다.
 4. 배포가 반환한 실제 HTTPS Origin을 `js/config.js`의 `WORKER_URL`에 입력하고 Pages 프런트엔드를 다시 배포합니다. Origin에는 `/api`를 붙이지 않습니다.
 5. Worker의 `/api/status`에서 `available: true`를 확인합니다. 이 응답은 설정 준비 상태입니다. 실제 모델 권한은 동의 후 생성한 결과 카드의 **Gemini** 표시와 캡션을 확인해야 검증됩니다.
-6. 텍스트만, 사진만, 둘 다 입력한 경우를 한도 내에서 각각 실행합니다. 매번 서로 다른 카드 5개인지, 편집과 다운로드가 되는지 확인합니다. 한도에 도달하면 규칙 기반 표시로 전환되는지 확인합니다.
+6. 현재 운영 예산에서는 하루 한 번의 실제 생성으로 시안 5개와 편집·다운로드를 확인할 수 있습니다. 남은 입력 방식은 다른 날 검증하거나 로컬의 공급자 대역 테스트로 확인합니다. 같은 날 다음 요청에서는 규칙 기반 표시로 전환됩니다.
 
 ## 요청 및 보관 정책
 
@@ -58,4 +58,4 @@ Windows에서는 프로젝트 루트에서 `pwsh -NoProfile -File ./scripts/conn
 - 상류 요청의 제한 시간은 30초입니다. 무료 한도, 안전 필터, 모델 미승인, 잘못된 출력, 서버 장애 등은 한국어 오류로 전달합니다. 호출 중 취소해도 공급자에서 이미 처리한 요청은 집계될 수 있습니다.
 - AI 결과에는 편집기가 가진 리소스 ID만 남기며 잘못된 좌표·색상은 정규화합니다. 다섯 시안의 형태, 필수 문구와 중복 여부를 검증합니다. 외부 링크와 실행 코드를 호출하는 모델 도구는 등록하지 않습니다. 추천은 한 장짜리 레이아웃을 사용하며 여러 컷은 편집기에서 구성합니다.
 
-로컬 키로 Gemini 모델 접근과 앱의 연결 표시를 확인했습니다. 공개 GitHub Pages 편집기는 기기 내 추천을 사용하며 운영용 Cloudflare Worker 연결은 별도 설정입니다. 로컬 연결 확인은 실제 생성 품질과 계정별 무료 잔여량을 검증하지 않습니다. [검증 기록](../tests/ai-tests.md)
+2026년 12월 8일 운영 Worker를 배포하고 Gemini 키를 Cloudflare Secret으로 등록했습니다. GitHub Pages Origin에서 상태 조회가 `available: true`를 반환했고, 생성 전 사전 요청(OPTIONS)은 HTTP 204를 반환했습니다. [운영 상태](https://meme-lab-ai.meme-lab-ai-worker.workers.dev/api/status) · [검증 기록](../tests/ai-tests.md)
